@@ -311,3 +311,18 @@ Varias imágenes provistas por el usuario venían con fondos que no eran transpa
 - **Panel:** pestaña «Tarjeta» (6.ª de la barra), acordeón por sección, un campo por texto (dos para Regalo: Invitados y Familiares, que se mantienen iguales hasta que se escribe algo distinto en Familiares), marca naranja en lo modificado, «Restaurar» por texto, Guardar con contador, Descartar y links «Ver como invitado/familiar». Solo se mandan las diferencias.
 - **No son editables (a propósito):** calendario, mes/día/año y cuenta regresiva (se generan de la fecha), las opciones de restricciones alimentarias (son valores que se guardan), direcciones de los links «Cómo llegar», textos dentro de imágenes y la portada/sobre (`index.html`). Los datos bancarios del regalo siguen en la pestaña «Regalo».
 - Probado: funciones del script con Sheet simulado, la invitación con un servidor simulado (originales, cambios, Invitado vs Familiar, HTML no ejecutable, caché y servidor caído) y el panel de punta a punta (36 verificaciones), más un recorrido guardar-en-panel → verlo-en-la-invitación. Requiere publicar el `.gs`; la invitación y el panel son compatibles con el script viejo (si no hay `textos`, se ven los originales).
+
+## 2026-10-19 — Probar la portada con buscador sin cambiar el modo del sitio
+
+- `index.html`: `?modo=invitacion` (o `savethedate` / `galeria`) fuerza ese modo **solo cuando la página se abre desde `localhost` o `127.0.0.1`** (`modoForzadoLocal()`); no consulta el modo del sitio ni guarda nada en `localStorage`. En `bodajyg.site` (o cualquier otro host, incluida la IP de la red local) se ignora, así que el resto de la gente sigue viendo el Save the Date.
+- Uso: desde la carpeta del proyecto `python3 -m http.server 8000` y abrir `http://localhost:8000/?modo=invitacion` (también sirve Live Server de VS Code). OJO: la página local usa el Sheet real: buscar es de solo lectura, pero «Confirmar asistencia» ESCRIBE en el Sheet real; probar solo con un invitado de prueba (desde el admin se puede borrar después, pero no desconfirmar).
+- Probado: en localhost muestra el sobre y el buscador, Familiar → `invitacion/?tipo=familiar` (sin monto), Invitado → `invitacion/?tipo=invitado` (con monto); en otro host el parámetro no tiene efecto.
+
+## 2026-12-03 — Datos del sitio en Cloudflare D1 (adiós al Sheet)
+
+- Base D1 `boda-datos` (id `99c55780-1d03-4905-89af-1b8b3aef33b5`) en la cuenta de bodajyg27, ligada al Worker `boda-media` como `DB`. Esquema en `worker/migrations/0001_datos.sql`: `invitados`, `canciones`, `regalo`, `textos`, `config`, `intentos`.
+- `worker/src/datos.js`: `GET|POST /api` responde igual que Apps Script (mismos `tipo`); las páginas solo cambiaron `GAS_URL` a `https://boda-media.bodajyg.workers.dev/api`.
+- Clave del admin: HMAC-SHA256 con el secreto `CLAVE_SECRETO` del Worker, en `config.ClaveHash`. 5 fallos seguidos por IP → 10 minutos de bloqueo.
+- Admin → Sistema → «Importar desde el Sheet» (`importarDesdeSheet`): copió 144 invitados, regalo, modo y galería el 2026-12-03. Desde ahí el Sheet ya no se usa en el sitio.
+- Apps Script queda solo para el respaldo en Drive (`GAS_RESPALDO_URL` en el admin) y valida la clave contra el Sheet: **no cambiar la clave del admin** hasta reemplazar el respaldo por «Descargar todo».
+- Publicado en dos commits: primero Worker + admin (con la base vacía el modo daba «invitacion» por defecto), después de importar, las páginas públicas.

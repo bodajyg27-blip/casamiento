@@ -335,3 +335,11 @@ Se usa Swift/AVFoundation porque en la Mac no hay ffmpeg y los presets de `avcon
 - Publicar cambios del Worker: `cd worker && npx wrangler deploy` (lo corre el usuario).
 - **Carrusel "Nuestra historia" también en R2 (2026-10-19):** fotos en `boda-fotos/carrusel/`, cargadas a mano desde el panel de Cloudflare; el orden lo da el nombre (`1.jpg`, `2.jpg`...). `GET /carrusel` y `GET /c/<nombre>` (caché de 1 hora en el navegador, porque se pueden reemplazar con el mismo nombre).
 - **Apps Script ya no toca Drive:** solo Sheet + CacheService. `logError()` escribe en la pestaña "Errores" del Sheet (últimos 50). El usuario pidió sacar de Google todo lo de imágenes y videos, incluida la API key de Drive.
+
+## Datos en Cloudflare D1 en vez del Google Sheet (2026-12-03)
+
+**Decisión:** invitados, canciones, regalo, textos, modo del sitio, visibilidad de la galería y la clave del admin pasan del Sheet (vía Apps Script) a D1, dentro del mismo Worker de las fotos. `/api` imita la API de Apps Script para no tocar la lógica de las páginas.
+
+**Por qué:** se terminan el 403 de la autorización de Google, el tope de 30 ejecuciones simultáneas de Apps Script y la lentitud de abrir el Sheet en cada pedido; todo queda en un solo lugar. El admin ya editaba todo, así que no hace falta editar el Sheet a mano. La clave (4 dígitos) se guarda como HMAC con un secreto del Worker y con límite de intentos por IP: antes se podían probar las 10.000 combinaciones sin límite.
+
+**Pendiente:** exportar/importar CSV en el admin, «Cambiar clave» (cuando el respaldo en Drive deje de depender de Apps Script) y borrar el Sheet y el Apps Script al final.

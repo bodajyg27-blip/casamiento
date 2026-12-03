@@ -364,7 +364,8 @@
 </div>
 
 <script>
-  const GAS_URL = "https://script.google.com/macros/s/AKfycbxC-pfS4VL6-8teZ8T3Pt5cXYdHQIrkn5gslkQ6HcKk6qQmlMVVL8Cz5HWzsuM6ExMN/exec";
+  // Datos del sitio: Worker de Cloudflare con D1 (antes Apps Script + Sheet).
+  const GAS_URL = "https://boda-media.bodajyg.workers.dev/api";
   // Fotos (carrusel incluido): Worker de Cloudflare con R2 (ver worker/src/index.js).
   const MEDIA_URL = "https://boda-media.bodajyg.workers.dev";
 
@@ -619,7 +620,20 @@
     }
   }
 
+  // Solo para probar en tu propia compu (localhost): ?modo=invitacion (o
+  // savethedate / galeria) fuerza ese modo sin consultar el del sitio ni
+  // guardar nada, así se puede ver la portada con el buscador mientras el
+  // resto de la gente sigue viendo el Save the Date. En el sitio real
+  // (bodajyg.site) se ignora.
+  function modoForzadoLocal() {
+    if (!['localhost', '127.0.0.1'].includes(location.hostname)) return null;
+    const m = new URLSearchParams(location.search).get('modo');
+    return MODOS_INDEX.includes(m) ? m : null;
+  }
+
   async function iniciar() {
+    const forzado = modoForzadoLocal();
+    if (forzado) { mostrarModo(forzado); return; }
     const guardado = leerModoGuardado();
     if (guardado) {
       mostrarModo(guardado);
