@@ -624,10 +624,21 @@
 
         <h2 class="sec">Descargar todo</h2>
         <div class="card">
-          <div class="small muted">Baja todas las fotos (las ocultas van en su propia carpeta) y los mensajes en archivos .zip, para guardarlos o compartirlos. Si son muchos, se arma en partes: bajalas de a una.</div>
+          <div class="small muted">Baja a tu compu todas las fotos (las ocultas van en su propia carpeta) y los mensajes en archivos .zip, para guardarlos o compartirlos. Si son muchos, se arma en partes: bajalas de a una.</div>
           <div id="zipPartes" style="margin-top:12px"></div>
           <div class="row" style="margin-top:12px;justify-content:flex-end">
             <button class="btn" id="zipPreparar"><i data-i="download" style="width:17px;height:17px"></i>Preparar descarga</button>
+          </div>
+        </div>
+
+        <h2 class="sec">Respaldo en Google Drive</h2>
+        <div class="card">
+          <div class="small muted">Baja a Drive las fotos y los videos que todavía no estén copiados. Solo agrega: lo que se borre acá queda en Drive.</div>
+          <div class="small hidden" id="respaldoEstado" style="margin-top:12px"></div>
+          <div class="respaldo-barra hidden" id="respaldoBarra"><span id="respaldoBarraFill"></span></div>
+          <div class="row" style="margin-top:12px;justify-content:flex-end;gap:14px">
+            <a class="hidden" id="respaldoLink" target="_blank" rel="noopener" style="color:var(--olive)">Abrir carpeta</a>
+            <button class="btn" id="respaldoBtn">Sincronizar</button>
           </div>
         </div>
 
@@ -728,6 +739,9 @@
   // D1 por /api, que responde igual que respondía Apps Script.
   const MEDIA_URL = "https://boda-media.bodajyg.workers.dev";
   const GAS_URL = MEDIA_URL + "/api";
+  // Apps Script queda solo para el respaldo en Drive (botón Sincronizar):
+  // ver documentos/AppsScript_Respaldo.gs.
+  const GAS_RESPALDO_URL = "https://script.google.com/macros/s/AKfycbxC-pfS4VL6-8teZ8T3Pt5cXYdHQIrkn5gslkQ6HcKk6qQmlMVVL8Cz5HWzsuM6ExMN/exec";
   let claveActual = sessionStorage.getItem('mensajes-admin-clave') || '';
 
   // ---------- Íconos ----------
@@ -2889,6 +2903,90 @@
       estado.textContent = 'No se pudo armar el .zip: ' + err.message;
     } finally {
       $$('.zip-bajar').forEach(x => x.disabled = false);
+    }
+  });
+
+  // ---------- SISTEMA: respaldo en Drive ----------
+  // Llama a sincronizarDrive() de Apps Script hasta que no quede nada por
+  // copiar: cada llamada trabaja ~20 s y devuelve cuántos faltan. Va por
+  // POST sin no-cors (text/plain, como pedido simple) para poder leer la
+  // respuesta y mostrar el avance.
+
+  const respaldoBtn = $('#respaldoBtn');
+  const respaldoBarra = $('#respaldoBarra');
+  const respaldoBarraFill = $('#respaldoBarraFill');
+  const respaldoLink = $('#respaldoLink');
+
+  function pintarRespaldo(texto, error) {
+    const el = $('#respaldoEstado');
+    el.textContent = texto;
+    el.style.color = error ? 'var(--danger-dark)' : '';
+    el.classList.remove('hidden');
+  }
+
+  // Sincronizar es repetible sin riesgo (copia solo lo que falta), así que
+  // un error pasajero de Drive o de la red se reintenta solo unas veces
+  // antes de mostrarle el error a quien lo está mirando.
+  async function pedirSincronizacion() {
+    for (let intento = 1; ; intento++) {
+      try {
+        return await gas('sincronizarDrive', null, GAS_RESPALDO_URL);
+      } catch (err) {
+        if (intento >= 3) throw err;
+        pintarRespaldo('Error pasajero (' + err.message + '). Reintentando…');
+        await new Promise(r => setTimeout(r, 4000));
+      }
+    }
+  }
+
+  respaldoBtn.addEventListener('click', async () => {
+    respaldoBtn.disabled = true;
+    respaldoBtn.textContent = 'Sincronizando…';
+    respaldoBarra.classList.remove('hidden');
+    respaldoBarra.classList.add('trabajando');
+    respaldoBarraFill.style.width = '0';
+    pintarRespaldo('Revisando qué falta copiar…');
+    let copiadas = 0;
+    let fallidas = 0;
+    let motivoFallas = '';
+    try {
+      let data;
+      do {
+        data = await pedirSincronizacion();
+        copiadas += data.copiadas;
+        // Los que fallan se reintentan en la vuelta siguiente: cuentan
+        // los de la última.
+        fallidas = data.fallidas;
+        if (data.ultimoError) motivoFallas = data.ultimoError;
+        respaldoLink.href = data.carpetaUrl;
+        respaldoLink.classList.remove('hidden');
+        // Avance sobre TODO lo que hay (lo que ya estaba en Drive también
+        // cuenta). Lo que falló no está copiado y no se suma.
+        const enDrive = data.total - data.pendientes - fallidas;
+        const pct = data.total ? Math.round(enDrive / data.total * 100) : 100;
+        respaldoBarraFill.style.width = pct + '%';
+        if (data.pendientes) {
+          pintarRespaldo(`Copiando… ${enDrive} de ${data.total} en Drive (${pct} %) · se copiaron ${copiadas} en esta sincronización`);
+        }
+        // Si una vuelta entera no pudo copiar nada, cortar en vez de
+        // insistir para siempre.
+      } while (data.pendientes > 0 && data.copiadas > 0);
+
+      respaldoBarra.classList.remove('trabajando');
+      let texto = copiadas
+        ? 'Listo: ' + copiadas + (copiadas === 1 ? ' archivo nuevo copiado' : ' archivos nuevos copiados') + '.'
+        : 'Ya estaba todo copiado.';
+      if (fallidas) texto += ' ' + fallidas + (fallidas === 1 ? ' no se pudo bajar' : ' no se pudieron bajar') + (motivoFallas ? ' (' + motivoFallas + ')' : '') + ': volvé a sincronizar para reintentar.';
+      if (data.pendientes) texto += ' Quedaron ' + data.pendientes + ' sin copiar: volvé a sincronizar.';
+      pintarRespaldo(texto, fallidas || data.pendientes);
+      respaldoBarraFill.style.width = data.total
+        ? Math.round((data.total - data.pendientes - fallidas) / data.total * 100) + '%' : '100%';
+    } catch (err) {
+      pintarRespaldo((copiadas ? 'Se copiaron ' + copiadas + ', pero después falló: ' : 'No se pudo sincronizar: ') + err.message, true);
+    } finally {
+      respaldoBarra.classList.remove('trabajando');
+      respaldoBtn.disabled = false;
+      respaldoBtn.textContent = 'Sincronizar';
     }
   });
 

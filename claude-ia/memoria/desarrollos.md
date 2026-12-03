@@ -349,3 +349,10 @@ Varias imágenes provistas por el usuario venían con fondos que no eran transpa
 - **Importar invitados** (Invitados → Importar): CSV con columna Nombre (y opcionales Tipo y Capitán; sin encabezado = primera columna), `,` o `;`. Solo agrega; los repetidos se saltean (`adminImportarInvitados`). El Exportar sigue con 3 columnas (decisión anterior del usuario).
 - **Cambiar clave** (Sistema): 4 números, `adminCambiarClave`.
 - **Apps Script fuera:** se quitaron el respaldo en Drive, el importador del Sheet, `importarDesdeSheet`, la validación de respaldo contra el Sheet y `GAS_URL` del Worker. `documentos/AppsScript_RSVP.gs` queda marcado como obsoleto. El usuario tiene que borrar el Sheet y el proyecto de Apps Script en Google.
+
+## 2026-12-03 — Vuelve «Sincronizar con Drive» (pedido del usuario)
+
+- El usuario quiere la copia automática a Drive además de «Descargar todo». Se volvió a poner la tarjeta del admin (Sistema → Respaldo en Google Drive) con `GAS_RESPALDO_URL`.
+- Apps Script nuevo y reducido: `documentos/AppsScript_Respaldo.gs`. Solo `sincronizarDrive`; **no usa el Sheet**: valida la clave contra el Worker (`/api?tipo=verificarClave`) y guarda el ID de la carpeta en las propiedades del script (si no hay, reusa la carpeta «Casamiento J&G - Respaldo» que ya existe). Errores con `console.error`.
+- Pendiente del usuario: pegar ese archivo en el proyecto de Apps Script, correr `autorizarRespaldo()` y publicar una **nueva versión de la misma implementación** (así la URL no cambia). Hasta entonces sigue andando el script viejo, que valida la clave contra el Sheet: no borrar el Sheet ni cambiar la clave antes de publicar el nuevo.
+- El Sheet se puede borrar después; el proyecto de Apps Script, no.
