@@ -367,3 +367,7 @@ Se usa Swift/AVFoundation porque en la Mac no hay ffmpeg y los presets de `avcon
 - Un mayor confirma por **cualquier** integrante de su grupo, no solo por los menores. Solo actualiza a los que todavía no confirmaron (confirmar no se deshace, y así no pisa el menú que eligió otro).
 - `confirmar` sigue aceptando `restricciones` (array) y `menores` (nombres) para que una invitación vieja en caché no falle.
 - Se probó también un modal por familiar (mock B), pero se eligió la tarjeta por persona (A): en el celular, un modal con teclado es incómodo y lo elegido queda escondido.
+
+## Aire en las secciones con marco (2026-12-03)
+- `.card-fondo` lleva padding propio arriba (`clamp(80px, 11vh, 130px)`) y abajo (`clamp(130px, 20vh, 210px)`) para que el contenido no quede sobre los adornos de `fondohorizontal.webp`.
+- El carrusel tiene más padding abajo que arriba (el contenido sube) y la foto 4:5 se limita a `min(100%, 50svh)` de ancho, así entra entera con los puntos en pantallas bajas.

@@ -138,6 +138,9 @@
     background-image: url('../img/fondohorizontal.webp');
     background-size: cover;
     background-position: center;
+    /* Que el contenido no se apoye sobre los adornos del marco (arriba y abajo). */
+    padding-top: clamp(80px, 11vh, 130px);
+    padding-bottom: clamp(130px, 20vh, 210px);
   }
   .card-fondo h2.section-title {
     color: #f2f1de;
@@ -576,7 +579,9 @@
   }
 
   /* CARRUSEL DE FOTOS */
-  .carrusel-card { padding: 50px 0 36px; }
+  /* Más aire abajo que arriba: el contenido sube y los puntos no quedan
+     sobre el adorno del final. La foto (4:5) se achica en pantallas bajas. */
+  .card-fondo.carrusel-card { padding: clamp(50px, 7vh, 90px) 0 clamp(110px, 17vh, 190px); }
   .card-fondo.carrusel-card h2.section-title { color: #fff; }
   .card-fondo.carrusel-card .section-sub {
     font-family: 'Special Elite', 'Courier New', monospace;
@@ -585,7 +590,7 @@
     text-transform: uppercase;
     color: #fff;
   }
-  .carrusel-wrap { overflow: hidden; margin-top: 6px; width: 100%; border-radius: 4px; }
+  .carrusel-wrap { overflow: hidden; margin: 6px auto 0; width: min(100%, 50svh); border-radius: 4px; }
   .carrusel-track {
     display: flex;
     overflow-x: auto;
@@ -1177,11 +1182,11 @@
  },
  "msg.por_familia": {
   "l": "Etiqueta junto a un menor (lo confirma un mayor de su familia)",
-  "t": "Lo confirma un mayor de tu familia"
+  "t": "La confirmación es por un mayor de la familia"
  },
  "msg.por_familia_aviso": {
   "l": "Aviso al tocar a un menor",
-  "t": "Buscá el nombre de un mayor de tu familia: desde ahí se confirma por vos"
+  "t": "La confirmación es por un mayor de la familia: buscá su nombre y confirma por vos"
  },
  "msg.confirmar_reintentar": {
   "l": "Aviso: nombre no encontrado al confirmar",
@@ -1640,7 +1645,7 @@
           ${!p.yo && !fijo ? `<div class="rsvp-sw"><button type="button" class="${p.va ? 'on' : ''}" data-va="1">${escHtml(msg('msg.viene'))}</button><button type="button" class="${p.va ? '' : 'on'}" data-va="0">${escHtml(msg('msg.no_viene'))}</button></div>` : ''}
         </div>
         ${fijo ? `<div class="rsvp-hecho">✓ ${escHtml(msg('msg.familiar_confirmado'))}${p.menu ? ' · ' + escHtml(p.menu) : ''}</div>` : `
-        ${p.yo && p.confirmado ? `<div class="rsvp-hecho">✓ ${escHtml(msg('msg.ya_confirmado_linea'))}</div>` : ''}
+        ${p.yo && p.confirmado ? `<div class="rsvp-hecho">${escHtml(msg('msg.ya_confirmado_linea'))}</div>` : ''}
         <div class="menu-chips">${MENUS.map(m => `<button type="button" class="${m === p.menu ? 'on' : ''}" data-menu="${escHtml(m)}">${escHtml(m)}</button>`).join('')}</div>
         <details class="rsvp-nota" data-i="${i}"${p.detalle || abiertas.has(String(i)) ? ' open' : ''}><summary>${escHtml(msg('msg.aclaraciones'))}</summary>
           <input type="text" maxlength="200" data-detalle placeholder="${escHtml(msg('msg.ph_aclaracion'))}" value="${escHtml(p.detalle)}"></details>`}
