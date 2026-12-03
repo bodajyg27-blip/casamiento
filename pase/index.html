@@ -21,17 +21,20 @@
     display: flex; align-items: center; justify-content: center;
     padding: 28px 16px;
   }
+  /* Fondo: el papel blanco con relieve de la tarjeta, girado a vertical
+     (img/fondoblancovertical.jpg, hecho desde fondoblancohorizontal). El
+     contenido queda adentro del marco. */
   .pase {
     width: 100%; max-width: 400px;
-    background: #f6f5e6;
+    background: #f3f2ef url('../img/fondoblancovertical.jpg') center / 100% 100% no-repeat;
     border-radius: 6px;
     box-shadow: 0 14px 40px rgba(0,0,0,.35);
     text-align: center;
     position: relative;
     overflow: hidden;
   }
-  .pase-cab { padding: 30px 24px 18px; }
-  .novios { font-family: 'Edwardian Script ITC', cursive; font-size: 54px; line-height: 1; color: #4b5320; }
+  .pase-cab { padding: 46px 26px 18px; }
+  .novios { font-family: 'Edwardian Script ITC', cursive; font-size: 46px; line-height: 1; color: #4b5320; white-space: nowrap; }
   .titulo { font-family: 'Special Elite', 'Courier New', monospace; font-size: 15px; letter-spacing: 4px; text-transform: uppercase; color: #7d7a3f; margin-top: 12px; }
   .grupo { font-size: 26px; font-weight: 600; color: #4b5320; margin-top: 10px; }
   .fecha { font-size: 18px; margin-top: 4px; }
@@ -41,23 +44,24 @@
   .corte::before { left: -11px; }
   .corte::after { right: -11px; }
   .corte span { position: absolute; left: 18px; right: 18px; top: 10px; border-top: 2px dashed #d6d4b0; }
-  .qr { padding: 14px 24px 6px; }
+  .qr { padding: 14px 40px 6px; }
   .qr svg { width: 210px; height: 210px; display: block; margin: 0 auto; }
-  .lista { padding: 10px 26px 26px; text-align: left; }
+  .lista { padding: 10px 46px 22px; text-align: left; }
   .lista-titulo { font-family: 'Special Elite', 'Courier New', monospace; font-size: 13px; letter-spacing: 3px; text-transform: uppercase; color: #7d7a3f; text-align: center; margin-bottom: 10px; }
-  .persona { display: flex; align-items: center; gap: 10px; padding: 9px 2px; border-top: 1px solid #e4e2c2; font-size: 20px; }
+  .persona { display: flex; align-items: center; gap: 10px; padding: 9px 2px; border-top: 1px solid #e2e0d6; font-size: 20px; }
   .persona:first-of-type { border-top: none; }
-  .persona .nom { flex: 1; min-width: 0; }
-  .persona .menor { font-size: 14px; color: #7d7a3f; margin-left: 6px; }
+  /* Los nombres, con la letra de máquina de escribir de los títulos. */
+  .persona .nom { flex: 1; min-width: 0; font-family: 'Special Elite', 'Courier New', monospace; font-size: 17px; color: #3f3e28; }
+  .persona .menor { font-family: 'Cormorant Garamond', serif; font-size: 15px; color: #7d7a3f; margin-left: 6px; }
   .tilde { width: 24px; height: 24px; border-radius: 50%; background: #4b5320; color: #f6f5e6; display: flex; align-items: center; justify-content: center; font-size: 14px; flex: none; }
-  .nota { font-size: 16px; color: #7d7a3f; padding: 0 24px 26px; }
-  .mensaje { padding: 10px 26px 30px; font-size: 19px; }
+  .nota { font-size: 16px; color: #7d7a3f; padding: 0 40px 46px; }
+  .mensaje { padding: 10px 40px 46px; font-size: 19px; }
   .oculto { display: none !important; }
 
   /* ----- Modo puerta (el que escanea tiene la clave de la puerta) ----- */
   .puerta-barra { background: #4b5320; color: #f6f5e6; font-family: 'Special Elite', monospace; font-size: 13px; letter-spacing: 2px; padding: 8px 12px; display: flex; justify-content: space-between; align-items: center; }
   .puerta-barra a { color: #f6f5e6; }
-  .persona .ingreso { font-size: 14px; color: #8a3b2a; display: block; }
+  .persona .ingreso { font-family: 'Cormorant Garamond', serif; font-size: 15px; color: #8a3b2a; display: block; }
   .btn-ing { border: 1px solid #4b5320; background: #4b5320; color: #f6f5e6; border-radius: 20px; padding: 6px 12px; font-family: inherit; font-size: 15px; font-weight: 600; cursor: pointer; flex: none; }
   .btn-ing.hecho { background: transparent; color: #4b5320; }
   .btn-todos { display: block; width: 100%; margin-top: 14px; padding: 12px; border: none; border-radius: 4px; background: #4b5320; color: #f6f5e6; font-family: inherit; font-size: 19px; font-weight: 600; cursor: pointer; }
