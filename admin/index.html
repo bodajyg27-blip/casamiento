@@ -144,6 +144,8 @@
   .seg button { flex: 1; padding: 9px 6px; border: none; border-radius: 8px; background: transparent; color: #6b6942; cursor: pointer; white-space: nowrap; }
   .seg button.on { background: var(--olive); color: var(--cream); }
   .seg button:disabled { opacity: .6; cursor: default; }
+  /* Contenido tiene 4 opciones: que entren en un celular angosto. */
+  #segContenido button { padding: 9px 3px; font-size: 14px; }
   .seg button .n { font-size: 13px; opacity: .75; margin-left: 4px; }
 
   /* Pastillas */
@@ -521,6 +523,7 @@
           <button class="on" data-c="fotos">Fotos<span class="n" id="nFotos"></span></button>
           <button data-c="mensajes">Mensajes<span class="n" id="nMensajes"></span></button>
           <button data-c="carrusel">Carrusel<span class="n" id="nCarrusel"></span></button>
+          <button data-c="canciones">Canciones<span class="n" id="nCanciones"></span></button>
         </div>
 
         <div id="c-fotos">
@@ -552,6 +555,14 @@
           <div class="cargando" id="mensajesCargando"><div class="spinner"></div><span>Cargando mensajes…</span></div>
           <div class="estado-vacio hidden" id="mensajesVacio">Todavía no hay mensajes.</div>
           <div id="listaMensajes"></div>
+        </div>
+
+        <div id="c-canciones" class="hidden" style="margin-top:14px">
+          <div class="buscador"><i data-i="search"></i><input id="buscarCancion" type="search" placeholder="Buscar canción o artista…" autocomplete="off"></div>
+          <div class="lista-cab"><span id="cancionesInfo" class="small muted"></span><span class="row" style="gap:8px"><button class="btn ghost" style="padding:3px 12px" id="btnCopiarCanciones"><i data-i="file" style="width:16px;height:16px"></i>Copiar</button><button class="btn ghost" style="padding:3px 12px" id="btnExportarCanciones"><i data-i="download" style="width:16px;height:16px"></i>Exportar</button></span></div>
+          <div class="cargando" id="cancionesCargando"><div class="spinner"></div><span>Cargando canciones…</span></div>
+          <div class="estado-vacio hidden" id="cancionesVacio">Todavía no hay canciones.</div>
+          <div id="listaCanciones"></div>
         </div>
 
         <div id="c-carrusel" class="hidden" style="margin-top:14px">
@@ -1590,7 +1601,7 @@
   function irSub(sub) {
     subActual = sub;
     $$('#segContenido button').forEach(b => b.classList.toggle('on', b.dataset.c === sub));
-    ['fotos', 'mensajes', 'carrusel'].forEach(c => $('#c-' + c).classList.toggle('hidden', c !== sub));
+    ['fotos', 'mensajes', 'carrusel', 'canciones'].forEach(c => $('#c-' + c).classList.toggle('hidden', c !== sub));
     if (sub !== 'fotos') salirSeleccion();
     if (!subCargada[sub]) { subCargada[sub] = true; recargarSub(); }
   }
@@ -1599,6 +1610,7 @@
   function recargarSub() {
     if (subActual === 'fotos') return cargarFotos();
     if (subActual === 'mensajes') return cargarMensajes();
+    if (subActual === 'canciones') return cargarCanciones();
     return cargarCarrusel();
   }
 
@@ -2112,6 +2124,101 @@
 
     $('#listaMensajes').appendChild(item);
   }
+
+  // ---------- Canciones sugeridas ----------
+  // Se agrupan las repetidas (sin distinguir mayúsculas, acentos ni
+  // espacios): se muestra una vez con «×N» y borrar quita todas las copias.
+
+  let cancionesGrupos = [];   // [{ texto, ids, fecha (la primera), n }]
+
+  const normCancion = t => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9ñ]+/g, ' ').trim();
+
+  async function cargarCanciones() {
+    $('#cancionesCargando').classList.remove('hidden');
+    $('#cancionesVacio').classList.add('hidden');
+    $('#listaCanciones').innerHTML = '';
+    try {
+      const { canciones } = await gas('adminListarCanciones');
+      const grupos = new Map();
+      canciones.forEach(c => {
+        const k = normCancion(c.cancion) || c.cancion;
+        if (!grupos.has(k)) grupos.set(k, { texto: c.cancion, ids: [], fecha: c.fecha, n: 0 });
+        const g = grupos.get(k);
+        g.ids.push(c.id);
+        g.n++;
+      });
+      cancionesGrupos = [...grupos.values()].sort((a, b) => b.n - a.n || a.texto.localeCompare(b.texto, 'es'));
+      $('#cancionesCargando').classList.add('hidden');
+      $('#nCanciones').textContent = cancionesGrupos.length || '';
+      pintarCanciones();
+    } catch (err) {
+      $('#cancionesCargando').innerHTML = '<span>No pudimos cargar las canciones. Probá actualizar.</span>';
+    }
+  }
+
+  function pintarCanciones() {
+    const q = normCancion($('#buscarCancion').value);
+    const lista = q ? cancionesGrupos.filter(g => normCancion(g.texto).includes(q)) : cancionesGrupos;
+    const total = cancionesGrupos.reduce((t, g) => t + g.n, 0);
+    $('#cancionesInfo').textContent = cancionesGrupos.length
+      ? `${cancionesGrupos.length} canciones` + (total > cancionesGrupos.length ? ` (${total} sugerencias)` : '')
+      : '';
+    $('#cancionesVacio').textContent = cancionesGrupos.length ? 'Ninguna coincide con la búsqueda.' : 'Todavía no hay canciones.';
+    $('#cancionesVacio').classList.toggle('hidden', lista.length > 0);
+    $('#listaCanciones').innerHTML = '';
+    lista.forEach(g => {
+      const item = document.createElement('div');
+      item.className = 'item';
+      item.innerHTML = `
+        <div class="row">
+          <div class="grow" style="min-width:0"><div class="item-nombre">${esc(g.texto)}</div><div class="small muted">${g.n > 1 ? `<b>×${g.n}</b> · ` : ''}${g.fecha ? esc(fmtFecha(g.fecha)) : 'importada'}</div></div>
+          <button class="mini danger" aria-label="Borrar">${icono('trash')}</button>
+        </div>`;
+      const btn = item.querySelector('button');
+      btn.addEventListener('click', async () => {
+        const ok = await confirmar(g.n > 1 ? `Borrar canción (${g.n} copias)` : 'Borrar canción');
+        if (!ok) return;
+        btn.disabled = true;
+        try {
+          await gas('adminBorrarCanciones', { ids: g.ids });
+          cancionesGrupos = cancionesGrupos.filter(x => x !== g);
+          $('#nCanciones').textContent = cancionesGrupos.length || '';
+          toast('Canción borrada');
+          pintarCanciones();
+        } catch (err) {
+          btn.disabled = false;
+          toast('No se pudo borrar, probá de nuevo');
+        }
+      });
+      $('#listaCanciones').appendChild(item);
+    });
+  }
+  $('#buscarCancion').addEventListener('input', pintarCanciones);
+
+  // Una por línea, para pegar en un buscador de Spotify o pasarle al DJ.
+  $('#btnCopiarCanciones').addEventListener('click', async () => {
+    if (!cancionesGrupos.length) { toast('No hay canciones'); return; }
+    try {
+      await navigator.clipboard.writeText(cancionesGrupos.map(g => g.texto).join('\n'));
+      toast('Lista copiada');
+    } catch (err) {
+      toast('No se pudo copiar');
+    }
+  });
+
+  $('#btnExportarCanciones').addEventListener('click', () => {
+    if (!cancionesGrupos.length) { toast('No hay canciones'); return; }
+    const celda = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+    const filas = [['Canción', 'Veces', 'Primera vez']].concat(cancionesGrupos.map(g => [g.texto, g.n, g.fecha ? fmtFecha(g.fecha) : '']));
+    const blob = new Blob(['\ufeff' + filas.map(f => f.map(celda).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'canciones.csv';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  });
 
   // ---------- Carrusel «Nuestra historia» ----------
   // Las fotos se preparan acá antes de subirlas: los HEIC que el navegador

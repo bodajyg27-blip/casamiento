@@ -231,9 +231,17 @@ async function adminBorrarInvitado(env, params) {
 
 // ---------- Canciones ----------
 
-async function getCanciones(env) {
-  const { results } = await env.DB.prepare('SELECT cancion FROM canciones ORDER BY id').all();
-  return results.map(c => ({ cancion: c.cancion }));
+// Solo para el admin (con clave): la lista no es pública.
+async function adminListarCanciones(env) {
+  const { results } = await env.DB.prepare('SELECT id, cancion, fecha FROM canciones ORDER BY id').all();
+  return { ok: true, canciones: results };
+}
+
+async function adminBorrarCanciones(env, params) {
+  const ids = (Array.isArray(params.ids) ? params.ids : []).map(Number).filter(Number.isInteger).slice(0, 500);
+  if (!ids.length) return { ok: false, error: 'No hay canciones para borrar' };
+  await env.DB.batch(ids.map(id => env.DB.prepare('DELETE FROM canciones WHERE id = ?').bind(id)));
+  return { ok: true, borradas: ids.length };
 }
 
 async function addCancion(env, params) {
@@ -371,7 +379,6 @@ export async function manejarApi(request, env, url, responder) {
   if (request.method === 'GET') {
     const p = url.searchParams;
     const tipo = p.get('tipo') || 'invitados';
-    if (tipo === 'canciones') return r(await getCanciones(env));
     if (tipo === 'regalo') return r(await getRegalo(env));
     if (tipo === 'verificarClave') {
       const v = await verificarClave(env, p.get('clave'), ip);
@@ -433,6 +440,8 @@ export async function manejarApi(request, env, url, responder) {
     adminBorrarInvitado: () => adminBorrarInvitado(env, params),
     adminGuardarRegalo: () => adminGuardarRegalo(env, params),
     adminGuardarTextos: () => adminGuardarTextos(env, params),
+    adminListarCanciones: () => adminListarCanciones(env),
+    adminBorrarCanciones: () => adminBorrarCanciones(env, params),
   };
   if (Object.prototype.hasOwnProperty.call(ADMIN, params.tipo)) {
     const v = await verificarClave(env, params.clave, ip);

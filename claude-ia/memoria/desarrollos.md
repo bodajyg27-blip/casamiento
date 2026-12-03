@@ -363,3 +363,9 @@ Varias imágenes provistas por el usuario venían con fondos que no eran transpa
 - Los invitados suben siempre a Boda. Desde el admin (Contenido → Fotos → Subir) se elige el álbum, y se pueden mover fotos de álbum desde la selección o el visor.
 - La galería muestra una sola grilla con los álbumes visibles. El interruptor de cada álbum está en Inicio. La TV muestra todos.
 - Migración `0003_albumes.sql` aplicada en remoto y Worker desplegado.
+
+## Canciones en el admin (2026-12-03)
+
+- Al migrar a D1 las canciones quedaron sin vista: antes se leían en el Sheet. Ahora están en Contenido → Canciones.
+- Las repetidas se agrupan (sin distinguir mayúsculas, acentos ni signos) con «×N». Hay buscador, «Copiar» (una por línea), «Exportar» (CSV) y borrar (borra todas las copias).
+- `GET /api?tipo=canciones` ya no es público: la lista sale de `adminListarCanciones` (con clave). Borrar: `adminBorrarCanciones {ids}`.
