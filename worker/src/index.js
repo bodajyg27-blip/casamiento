@@ -35,7 +35,7 @@
 // que url/directo/download ahora son la imagen o el video en sí, no el JSON
 // con base64 del proxy de Apps Script.
 
-import { manejarApi, claveValida as claveValidaD1 } from './datos.js';
+import { manejarApi, claveValida as claveValidaD1, getGaleriaSubida } from './datos.js';
 import { estadoModeracion, reportar, ocultar, olvidarModeracion, tipoValido, REPORTES_PARA_OCULTAR } from './moderacion.js';
 
 const MAX_FOTO = 15 * 1024 * 1024;
@@ -151,7 +151,8 @@ function listaFotos(env, base) {
           url,
           download: url,
           directo: url,
-          thumb: o.customMetadata && o.customMetadata.thumb === '1' ? `${base}/t/${id}` : null
+          thumb: o.customMetadata && o.customMetadata.thumb === '1' ? `${base}/t/${id}` : null,
+          tam: o.size
         };
       });
   });
@@ -178,6 +179,7 @@ function listaMensajes(env, base) {
         nombre: (o.customMetadata && o.customMetadata.nombre) || o.key,
         fecha: o.uploaded.toISOString(),
         mimeType: (o.httpMetadata && o.httpMetadata.contentType) || 'video/webm',
+        tam: o.size,
         url,
         directo: url
       };
@@ -292,7 +294,21 @@ async function servir(request, bucket, key, inmutable = true) {
 
 // ---------- Subidas ----------
 
+// Modo álbum (después de la fiesta): el admin cierra la subida de fotos y
+// mensajes. Se recuerda unos segundos, como los listados. Si D1 falla, se
+// deja subir: perder una foto de la fiesta es peor.
+function subidaAbierta(env) {
+  return recordado('subida', async () => {
+    try {
+      return await getGaleriaSubida(env);
+    } catch (err) {
+      return true;
+    }
+  });
+}
+
 async function subirFoto(request, env) {
+  if (!(await subidaAbierta(env))) return json(request, { success: false, cerrada: true, error: 'La galería ya no recibe fotos' }, 403);
   let form;
   try {
     form = await request.formData();
@@ -339,6 +355,7 @@ async function subirFoto(request, env) {
 }
 
 async function subirMensaje(request, env, url) {
+  if (!(await subidaAbierta(env))) return json(request, { ok: false, cerrada: true, error: 'Ya no se reciben mensajes' }, 403);
   const tipo = (request.headers.get('Content-Type') || '').split(';')[0].trim();
   const ext = extensionDe(tipo);
   if (!ext || !tipo.startsWith('video/')) return json(request, { ok: false, error: 'Tipo no permitido' }, 415);
@@ -589,7 +606,11 @@ export default {
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(request) });
 
     try {
-      if (ruta === '/api') return await manejarApi(request, env, url, json);
+      if (ruta === '/api') {
+        const respuesta = await manejarApi(request, env, url, json);
+        if (request.method === 'POST') olvidar('subida');   // por si cambió el modo álbum
+        return respuesta;
+      }
 
       if (request.method === 'GET' || request.method === 'HEAD') {
         if (ruta === '/fotos') {

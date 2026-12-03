@@ -343,3 +343,9 @@ Se usa Swift/AVFoundation porque en la Mac no hay ffmpeg y los presets de `avcon
 **Por qué:** se terminan el 403 de la autorización de Google, el tope de 30 ejecuciones simultáneas de Apps Script y la lentitud de abrir el Sheet en cada pedido; todo queda en un solo lugar. El admin ya editaba todo, así que no hace falta editar el Sheet a mano. La clave (4 dígitos) se guarda como HMAC con un secreto del Worker y con límite de intentos por IP: antes se podían probar las 10.000 combinaciones sin límite.
 
 **Pendiente:** exportar/importar CSV en el admin, «Cambiar clave» (cuando el respaldo en Drive deje de depender de Apps Script) y borrar el Sheet y el Apps Script al final.
+
+## Descargar todo en el navegador y no en el Worker (2026-12-03)
+
+**Decisión:** el .zip se arma en el admin, bajando cada archivo del Worker, y no en el Worker.
+
+**Por qué:** el plan gratis de Workers da 10 ms de CPU por pedido; calcular el CRC32 de cientos de MB no entra. En el navegador no hay ese límite; se parte en .zip de hasta 400 MB para no llenar la memoria. Sin compresión: fotos y videos ya vienen comprimidos.

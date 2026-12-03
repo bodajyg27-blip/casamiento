@@ -268,6 +268,10 @@
   .uso.falla .bar span { background: var(--danger); }
   .uso.falla .uso-l span:last-child { color: var(--danger-dark); }
   .uso-nota { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .zip-parte { padding: 10px 0; border-top: 1px dashed var(--border); }
+  .zip-parte .btn { padding: 5px 14px; }
+  .aviso-uso { border-radius: 14px; padding: 12px 14px; margin-bottom: 14px; font-size: 16px; line-height: 1.3; background: #f3e3b3; color: #6b4f06; }
+  .aviso-uso.bad { background: #f3d2cf; color: var(--danger-dark); }
   .respaldo-barra { height: 6px; border-radius: 3px; background: var(--chip); margin-top: 8px; overflow: hidden; }
   .respaldo-barra span { display: block; height: 100%; width: 0; background: var(--olive); transition: width .4s ease; }
   /* Mientras el script trabaja, la parte que falta se anima para que no
@@ -429,6 +433,7 @@
 
       <!-- ===================== INICIO ===================== -->
       <section class="tab active" id="tab-inicio">
+        <div class="aviso-uso hidden" id="usoAvisoInicio"></div>
         <div class="kpis">
           <div class="kpi" data-ir="invitados"><b id="kConf">–</b><span>confirmados</span></div>
           <div class="kpi" data-ir="contenido" data-sub="fotos"><b id="kFotos">–</b><span>fotos</span></div>
@@ -459,6 +464,11 @@
           <div class="seg" id="galeriaSwitch">
             <button data-visible="true">Visibles</button>
             <button data-visible="false">Ocultas</button>
+          </div>
+          <div class="switch-label">Subir fotos y mensajes</div>
+          <div class="seg" id="subidaSwitch">
+            <button data-subida="true">Abierto</button>
+            <button data-subida="false">Cerrado (álbum)</button>
           </div>
         </div>
 
@@ -492,7 +502,7 @@
           <button class="chip" data-f="Invitado">Invitados</button>
           <button class="chip" data-f="restr">Con restricciones</button>
         </div>
-        <div class="lista-cab"><span id="contador"></span><span class="row" style="gap:8px"><button class="btn ghost" style="padding:3px 12px" id="btnExportar"><i data-i="download" style="width:16px;height:16px"></i>Exportar</button><button class="btn" style="padding:3px 14px" id="btnNuevo"><i data-i="plus" style="width:16px;height:16px"></i>Agregar</button></span></div>
+        <div class="lista-cab"><span id="contador"></span><span class="row" style="gap:8px"><button class="btn ghost" style="padding:3px 12px" id="btnImportar"><i data-i="upload" style="width:16px;height:16px"></i>Importar</button><input type="file" id="importarCsv" accept=".csv,text/csv,text/plain" class="hidden"><button class="btn ghost" style="padding:3px 12px" id="btnExportar"><i data-i="download" style="width:16px;height:16px"></i>Exportar</button><button class="btn" style="padding:3px 14px" id="btnNuevo"><i data-i="plus" style="width:16px;height:16px"></i>Agregar</button></span></div>
         <div id="invCargando" class="cargando"><div class="spinner"></div><span>Cargando invitados…</span></div>
         <div id="listaInvitados"></div>
         <button class="fab hidden" id="fabInvitado" title="Agregar invitado"><i data-i="plus"></i></button>
@@ -612,25 +622,23 @@
           <div id="usoFilas"></div>
         </div>
 
-        <h2 class="sec">Respaldo en Google Drive</h2>
+        <h2 class="sec">Descargar todo</h2>
         <div class="card">
-          <div class="small muted">Baja a Drive las fotos y los videos que todavía no estén copiados. Solo agrega: lo que se borre acá queda en Drive.</div>
-          <div class="small hidden" id="respaldoEstado" style="margin-top:12px"></div>
-          <div class="respaldo-barra hidden" id="respaldoBarra"><span id="respaldoBarraFill"></span></div>
-          <div class="row" style="margin-top:12px;justify-content:flex-end;gap:14px">
-            <a class="hidden" id="respaldoLink" target="_blank" rel="noopener" style="color:var(--olive)">Abrir carpeta</a>
-            <button class="btn" id="respaldoBtn">Sincronizar</button>
+          <div class="small muted">Baja todas las fotos (las ocultas van en su propia carpeta) y los mensajes en archivos .zip, para guardarlos o compartirlos. Si son muchos, se arma en partes: bajalas de a una.</div>
+          <div id="zipPartes" style="margin-top:12px"></div>
+          <div class="row" style="margin-top:12px;justify-content:flex-end">
+            <button class="btn" id="zipPreparar"><i data-i="download" style="width:17px;height:17px"></i>Preparar descarga</button>
           </div>
         </div>
 
-        <h2 class="sec">Datos del Google Sheet</h2>
-        <div class="card">
-          <div class="small muted">Copia invitados, canciones, regalo, textos y configuración del Sheet a la base de Cloudflare, reemplazando lo que haya. Se usa al pasar del Sheet a la base; después, lo que se cargue en el Sheet ya no se ve en el sitio.</div>
-          <div class="small hidden" id="importarEstado" style="margin-top:12px"></div>
-          <div class="row" style="margin-top:12px;justify-content:flex-end">
-            <button class="btn" id="importarBtn">Importar desde el Sheet</button>
-          </div>
-        </div>
+        <h2 class="sec">Clave del panel</h2>
+        <form class="card" id="claveForm" autocomplete="off">
+          <div class="small muted" style="margin-bottom:10px">4 números. Después de 5 intentos fallidos el panel se bloquea 10 minutos.</div>
+          <div class="campo"><label for="claveNueva">Clave nueva</label><input id="claveNueva" type="password" inputmode="numeric" maxlength="4" pattern="[0-9]*"></div>
+          <div class="campo"><label for="claveRepetida">Repetila</label><input id="claveRepetida" type="password" inputmode="numeric" maxlength="4" pattern="[0-9]*"></div>
+          <div class="small" id="claveEstado"></div>
+          <div class="row" style="margin-top:12px;justify-content:flex-end"><button class="btn" id="claveBtn" type="submit">Cambiar clave</button></div>
+        </form>
 
         <h2 class="sec">Herramientas</h2>
         <button class="menu-card" id="btnVerificarJson">
@@ -720,8 +728,6 @@
   // D1 por /api, que responde igual que respondía Apps Script.
   const MEDIA_URL = "https://boda-media.bodajyg.workers.dev";
   const GAS_URL = MEDIA_URL + "/api";
-  // Apps Script queda solo para el respaldo en Drive y para importar el Sheet.
-  const GAS_RESPALDO_URL = "https://script.google.com/macros/s/AKfycbxC-pfS4VL6-8teZ8T3Pt5cXYdHQIrkn5gslkQ6HcKk6qQmlMVVL8Cz5HWzsuM6ExMN/exec";
   let claveActual = sessionStorage.getItem('mensajes-admin-clave') || '';
 
   // ---------- Íconos ----------
@@ -1086,6 +1092,31 @@
       'Última revisión: ' + dos(ahora.getHours()) + ':' + dos(ahora.getMinutes()) + ':' + dos(ahora.getSeconds());
     btn.disabled = false;
     estadoRevisando = false;
+    revisarUsoInicio();
+  }
+
+  // Aviso en el Inicio cuando los pedidos del día al Worker pasan el 80 %
+  // del plan gratis (si se agotan, fotos y videos dejan de andar hasta las
+  // 21:00). Se revisa con el semáforo, cada minuto.
+  const USO_AVISO_INICIO = 0.8;
+  async function revisarUsoInicio() {
+    const caja = $('#usoAvisoInicio');
+    try {
+      const res = await fetch(MEDIA_URL + '/uso', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ clave: claveActual })
+      });
+      const d = await res.json();
+      if (!d.ok || !d.analitica) { caja.classList.add('hidden'); return; }
+      const p = d.pedidosHoy / d.limites.pedidosDia;
+      if (p < USO_AVISO_INICIO) { caja.classList.add('hidden'); return; }
+      caja.className = 'aviso-uso' + (p >= 0.95 ? ' bad' : '');
+      caja.innerHTML = `<b>Se usó el ${Math.round(p * 100)} % de los pedidos de hoy</b> (${fmtNum(d.pedidosHoy)} de ${fmtNum(d.limites.pedidosDia)}). ` +
+        `Se reinicia a las 21:00 (en ${faltaParaReinicio()}). Si se agota, fotos y videos dejan de andar hasta esa hora: para la fiesta conviene Workers Paid (USD 5).`;
+    } catch (err) {
+      caja.classList.add('hidden');
+    }
   }
 
   $('#estadoBtn').addEventListener('click', revisarEstado);
@@ -1097,6 +1128,27 @@
 
   const modoBtns = $$('#modoSwitch button');
   const galeriaBtns = $$('#galeriaSwitch button');
+  const subidaBtns = $$('#subidaSwitch button');
+
+  // Modo álbum: con la subida cerrada la galería solo deja ver y descargar.
+  subidaBtns.forEach(btn => btn.addEventListener('click', async () => {
+    if (btn.classList.contains('on')) return;
+    const subida = btn.dataset.subida === 'true';
+    if (!subida) {
+      const ok = await confirmar('¿Cerrar la galería?', 'Queda como álbum: se pueden ver y descargar las fotos, pero ya no se suben fotos ni mensajes. Lo podés volver a abrir cuando quieras.', 'Cerrar');
+      if (!ok) return;
+    }
+    subidaBtns.forEach(b => b.disabled = true);
+    try {
+      await gas('setGaleriaSubida', { subida });
+      subidaBtns.forEach(b => b.classList.toggle('on', b === btn));
+      toast(subida ? 'Se pueden subir fotos y mensajes de nuevo' : 'Galería cerrada: queda como álbum');
+    } catch (err) {
+      toast('No se pudo cambiar, probá de nuevo');
+    } finally {
+      subidaBtns.forEach(b => b.disabled = false);
+    }
+  }));
 
   async function cargarModoSwitch() {
     try {
@@ -1111,6 +1163,7 @@
       const res = await fetch(GAS_URL + '?tipo=galeriaVisible');
       const data = await res.json();
       galeriaBtns.forEach(b => b.classList.toggle('on', (b.dataset.visible === 'true') === data.visible));
+      if (typeof data.subida === 'boolean') subidaBtns.forEach(b => b.classList.toggle('on', (b.dataset.subida === 'true') === data.subida));
     } catch (err) {}
   }
 
@@ -1395,6 +1448,74 @@
       await cargarInvitados();
     } catch (err) {
       toast(err.message);
+    }
+  });
+
+  // Importar: CSV con una columna "Nombre" (y opcionales "Tipo" = Familiar o
+  // Invitado, y "Capitán" = C/Sí). Sin encabezado, la primera columna es el
+  // nombre. Solo agrega: los que ya están en la lista se saltean.
+  function leerCsv(texto) {
+    texto = texto.replace(/^﻿/, '');
+    const primera = texto.split(/\r?\n/)[0] || '';
+    const sep = (primera.match(/;/g) || []).length > (primera.match(/,/g) || []).length ? ';' : ',';
+    const filas = [];
+    let fila = [], celda = '', comillas = false;
+    for (let i = 0; i < texto.length; i++) {
+      const c = texto[i];
+      if (comillas) {
+        if (c === '"' && texto[i + 1] === '"') { celda += '"'; i++; }
+        else if (c === '"') comillas = false;
+        else celda += c;
+      } else if (c === '"') comillas = true;
+      else if (c === sep) { fila.push(celda); celda = ''; }
+      else if (c === '\n' || c === '\r') {
+        if (c === '\r' && texto[i + 1] === '\n') i++;
+        fila.push(celda); filas.push(fila); fila = []; celda = '';
+      } else celda += c;
+    }
+    if (celda || fila.length) { fila.push(celda); filas.push(fila); }
+    return filas.filter(f => f.some(x => x.trim()));
+  }
+  const sinAcentos = t => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
+
+  $('#btnImportar').addEventListener('click', () => $('#importarCsv').click());
+  $('#importarCsv').addEventListener('change', async e => {
+    const archivo = e.target.files[0];
+    e.target.value = '';
+    if (!archivo) return;
+    try {
+      const filas = leerCsv(await archivo.text());
+      if (!filas.length) throw new Error('El archivo está vacío');
+      const cab = filas[0].map(sinAcentos);
+      const conCabecera = cab.some(c => c.includes('nombre'));
+      const iNombre = conCabecera ? cab.findIndex(c => c.includes('nombre')) : 0;
+      const iTipo = conCabecera ? cab.findIndex(c => c.includes('tipo')) : -1;
+      const iCap = conCabecera ? cab.findIndex(c => c.includes('capit')) : -1;
+      const vistos = new Set(invitados.map(i => sinAcentos(i.nombre)));
+      const nuevos = [];
+      let yaEstan = 0;
+      (conCabecera ? filas.slice(1) : filas).forEach(f => {
+        const nombre = String(f[iNombre] || '').trim();
+        if (!nombre) return;
+        const clave = sinAcentos(nombre);
+        if (vistos.has(clave)) { yaEstan++; return; }
+        vistos.add(clave);
+        nuevos.push({
+          nombre,
+          tipo: iTipo >= 0 && sinAcentos(f[iTipo]).startsWith('fam') ? 'Familiar' : 'Invitado',
+          capitan: iCap >= 0 && ['c', 'si', 'x', 'true', '1'].includes(sinAcentos(f[iCap]))
+        });
+      });
+      if (!nuevos.length) { toast(yaEstan ? 'Todos los del archivo ya están en la lista' : 'No se encontraron nombres'); return; }
+      const ok = await confirmar('¿Agregar ' + nuevos.length + (nuevos.length === 1 ? ' invitado?' : ' invitados?'),
+        (yaEstan ? yaEstan + (yaEstan === 1 ? ' ya estaba en la lista y se saltea. ' : ' ya estaban en la lista y se saltean. ') : '') +
+        'Entran como no confirmados.' + (iTipo < 0 ? ' Sin columna "Tipo", todos quedan como Invitado.' : ''), 'Agregar');
+      if (!ok) return;
+      const d = await gas('adminImportarInvitados', { invitados: nuevos });
+      toast(d.agregados + (d.agregados === 1 ? ' invitado agregado' : ' invitados agregados'));
+      await cargarInvitados();
+    } catch (err) {
+      toast('No se pudo importar: ' + err.message);
     }
   });
 
@@ -2581,108 +2702,219 @@
     }
   }
 
-  // ---------- SISTEMA: respaldo en Drive ----------
-  // Llama a sincronizarDrive() de Apps Script hasta que no quede nada por
-  // copiar: cada llamada trabaja ~20 s y devuelve cuántos faltan. Va por
-  // POST sin no-cors (text/plain, como pedido simple) para poder leer la
-  // respuesta y mostrar el avance.
+  // ---------- SISTEMA: descargar todo (.zip) ----------
+  // Arma en el navegador archivos .zip con todas las fotos (también las
+  // ocultas, en su propia carpeta) y los mensajes, bajándolos del Worker.
+  // Sin compresión (fotos y videos ya vienen comprimidos) y en partes de
+  // hasta ZIP_MAX_BYTES / ZIP_MAX_ARCHIVOS, para no llenar la memoria.
+  // Reemplaza al respaldo en Drive (Apps Script).
 
-  const respaldoBtn = $('#respaldoBtn');
-  const respaldoBarra = $('#respaldoBarra');
-  const respaldoBarraFill = $('#respaldoBarraFill');
-  const respaldoLink = $('#respaldoLink');
+  const ZIP_MAX_BYTES = 400 * 1024 * 1024;
+  const ZIP_MAX_ARCHIVOS = 300;
+  const ZIP_EN_PARALELO = 4;
 
-  function pintarRespaldo(texto, error) {
-    const el = $('#respaldoEstado');
-    el.textContent = texto;
-    el.style.color = error ? 'var(--danger-dark)' : '';
-    el.classList.remove('hidden');
+  const CRC_TABLA = (() => {
+    const t = new Uint32Array(256);
+    for (let n = 0; n < 256; n++) {
+      let c = n;
+      for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1;
+      t[n] = c >>> 0;
+    }
+    return t;
+  })();
+  function crc32(bytes) {
+    let c = 0xFFFFFFFF;
+    for (let i = 0; i < bytes.length; i++) c = CRC_TABLA[(c ^ bytes[i]) & 0xFF] ^ (c >>> 8);
+    return (c ^ 0xFFFFFFFF) >>> 0;
   }
 
-  // Sincronizar es repetible sin riesgo (copia solo lo que falta), así que
-  // un error pasajero de Drive o de la red se reintenta solo unas veces
-  // antes de mostrarle el error a quien lo está mirando.
-  async function pedirSincronizacion() {
+  // Escritor de .zip mínimo: método "store" (sin comprimir), nombres UTF-8.
+  function nuevoZip() {
+    const partes = [];
+    const central = [];
+    let offset = 0;
+    const cod = new TextEncoder();
+    function fechaDos(d) {
+      return {
+        hora: (d.getHours() << 11) | (d.getMinutes() << 5) | Math.floor(d.getSeconds() / 2),
+        dia: ((Math.max(d.getFullYear(), 1980) - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate()
+      };
+    }
+    return {
+      agregar(nombre, bytes, fecha) {
+        const n = cod.encode(nombre);
+        const crc = crc32(bytes);
+        const { hora, dia } = fechaDos(fecha);
+        const cab = new DataView(new ArrayBuffer(30));
+        cab.setUint32(0, 0x04034b50, true); cab.setUint16(4, 20, true); cab.setUint16(6, 0x0800, true);
+        cab.setUint16(8, 0, true); cab.setUint16(10, hora, true); cab.setUint16(12, dia, true);
+        cab.setUint32(14, crc, true); cab.setUint32(18, bytes.length, true); cab.setUint32(22, bytes.length, true);
+        cab.setUint16(26, n.length, true); cab.setUint16(28, 0, true);
+        partes.push(cab.buffer, n, new Blob([bytes]));
+        const cen = new DataView(new ArrayBuffer(46));
+        cen.setUint32(0, 0x02014b50, true); cen.setUint16(4, 20, true); cen.setUint16(6, 20, true); cen.setUint16(8, 0x0800, true);
+        cen.setUint16(10, 0, true); cen.setUint16(12, hora, true); cen.setUint16(14, dia, true);
+        cen.setUint32(16, crc, true); cen.setUint32(20, bytes.length, true); cen.setUint32(24, bytes.length, true);
+        cen.setUint16(28, n.length, true); cen.setUint32(42, offset, true);
+        central.push(cen.buffer, n);
+        offset += 30 + n.length + bytes.length;
+      },
+      cerrar() {
+        const tam = central.reduce((t, p) => t + p.byteLength, 0);
+        const fin = new DataView(new ArrayBuffer(22));
+        const cant = central.length / 2;
+        fin.setUint32(0, 0x06054b50, true); fin.setUint16(8, cant, true); fin.setUint16(10, cant, true);
+        fin.setUint32(12, tam, true); fin.setUint32(16, offset, true);
+        return new Blob([...partes, ...central, fin.buffer], { type: 'application/zip' });
+      }
+    };
+  }
+
+  const dosD = n => String(n).padStart(2, '0');
+  const nombreFecha = d => `${d.getFullYear()}-${dosD(d.getMonth() + 1)}-${dosD(d.getDate())} ${dosD(d.getHours())}.${dosD(d.getMinutes())}.${dosD(d.getSeconds())}`;
+  const nombreLimpio = t => String(t || '').replace(/\.[a-z0-9]{2,5}$/i, '').replace(/[\\/:*?"<>|]+/g, '_').slice(0, 60).trim();
+  const fmtMB = b => (b / 1024 / 1024).toLocaleString('es-AR', { maximumFractionDigits: 0 }) + ' MB';
+
+  let partesZip = [];
+
+  async function listaConClave(ruta) {
+    const res = await fetch(MEDIA_URL + ruta, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ clave: claveActual })
+    });
+    const d = await res.json();
+    if (!d.ok) throw new Error(d.error || 'No se pudo leer la lista');
+    return d.items;
+  }
+
+  $('#zipPreparar').addEventListener('click', async () => {
+    const btn = $('#zipPreparar');
+    btn.disabled = true;
+    $('#zipPartes').innerHTML = '<div class="small muted">Armando la lista…</div>';
+    try {
+      const [fotosZ, mensajesZ] = await Promise.all([listaConClave('/fotos/todas'), listaConClave('/mensajes/todos')]);
+      const archivos = [
+        ...fotosZ.map(f => ({ url: f.directo, fecha: new Date(f.fecha), tam: f.tam || 0,
+          nombre: (f.oculta ? 'fotos ocultas/' : 'fotos/') + nombreFecha(new Date(f.fecha)) + ' - ' + f.id })),
+        ...mensajesZ.map(m => ({ url: m.directo || m.url, fecha: new Date(m.fecha), tam: m.tam || 0,
+          nombre: 'mensajes/' + nombreFecha(new Date(m.fecha)) + ' - ' + nombreLimpio(m.nombre) + ' - ' + m.id }))
+      ];
+      partesZip = [];
+      let actual = null;
+      archivos.forEach(a => {
+        if (!actual || actual.bytes + a.tam > ZIP_MAX_BYTES || actual.archivos.length >= ZIP_MAX_ARCHIVOS) {
+          actual = { archivos: [], bytes: 0 };
+          partesZip.push(actual);
+        }
+        actual.archivos.push(a);
+        actual.bytes += a.tam;
+      });
+      if (!partesZip.length) { $('#zipPartes').innerHTML = '<div class="small muted">Todavía no hay fotos ni mensajes.</div>'; return; }
+      $('#zipPartes').innerHTML = `<div class="small muted" style="margin-bottom:6px">${fotosZ.length} fotos y ${mensajesZ.length} mensajes (${fmtMB(archivos.reduce((t, a) => t + a.tam, 0))}).</div>` +
+        partesZip.map((p, i) => {
+          const nf = p.archivos.filter(a => !a.nombre.startsWith('mensajes/')).length;
+          const nm = p.archivos.length - nf;
+          const que = [nf ? nf + (nf === 1 ? ' foto' : ' fotos') : '', nm ? nm + (nm === 1 ? ' mensaje' : ' mensajes') : ''].filter(Boolean).join(' y ');
+          return `<div class="zip-parte" data-i="${i}">
+            <div class="row"><span class="grow"><b>Parte ${i + 1}</b> <span class="small muted">· ${que} · ${fmtMB(p.bytes)}</span></span><button class="btn ghost zip-bajar">Descargar</button></div>
+            <div class="respaldo-barra hidden"><span></span></div><div class="small muted zip-estado"></div>
+          </div>`;
+        }).join('');
+    } catch (err) {
+      $('#zipPartes').innerHTML = `<div class="small" style="color:var(--danger-dark)">No se pudo armar la lista: ${esc(err.message)}</div>`;
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  async function bajarConReintentos(url) {
     for (let intento = 1; ; intento++) {
       try {
-        return await gas('sincronizarDrive', null, GAS_RESPALDO_URL);
+        const res = await fetch(url);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return new Uint8Array(await res.arrayBuffer());
       } catch (err) {
         if (intento >= 3) throw err;
-        pintarRespaldo('Error pasajero (' + err.message + '). Reintentando…');
-        await new Promise(r => setTimeout(r, 4000));
+        await new Promise(r => setTimeout(r, 1000 * intento));
       }
     }
   }
 
-  respaldoBtn.addEventListener('click', async () => {
-    respaldoBtn.disabled = true;
-    respaldoBtn.textContent = 'Sincronizando…';
-    respaldoBarra.classList.remove('hidden');
-    respaldoBarra.classList.add('trabajando');
-    respaldoBarraFill.style.width = '0';
-    pintarRespaldo('Revisando qué falta copiar…');
-    let copiadas = 0;
-    let fallidas = 0;
-    let motivoFallas = '';
-    try {
-      let data;
-      do {
-        data = await pedirSincronizacion();
-        copiadas += data.copiadas;
-        // Los que fallan se reintentan en la vuelta siguiente: cuentan
-        // los de la última.
-        fallidas = data.fallidas;
-        if (data.ultimoError) motivoFallas = data.ultimoError;
-        respaldoLink.href = data.carpetaUrl;
-        respaldoLink.classList.remove('hidden');
-        // Avance sobre TODO lo que hay (lo que ya estaba en Drive también
-        // cuenta). Lo que falló no está copiado y no se suma.
-        const enDrive = data.total - data.pendientes - fallidas;
-        const pct = data.total ? Math.round(enDrive / data.total * 100) : 100;
-        respaldoBarraFill.style.width = pct + '%';
-        if (data.pendientes) {
-          pintarRespaldo(`Copiando… ${enDrive} de ${data.total} en Drive (${pct} %) · se copiaron ${copiadas} en esta sincronización`);
+  $('#zipPartes').addEventListener('click', async e => {
+    const b = e.target.closest('.zip-bajar');
+    if (!b) return;
+    const caja = b.closest('.zip-parte');
+    const parte = partesZip[+caja.dataset.i];
+    const barra = caja.querySelector('.respaldo-barra');
+    const relleno = barra.querySelector('span');
+    const estado = caja.querySelector('.zip-estado');
+    $$('.zip-bajar').forEach(x => x.disabled = true);
+    barra.classList.remove('hidden');
+    const zip = nuevoZip();
+    const fallidos = [];
+    let hechos = 0;
+    let siguiente = 0;
+    // Se baja en paralelo pero se agrega al .zip de a uno.
+    async function trabajador() {
+      while (siguiente < parte.archivos.length) {
+        const a = parte.archivos[siguiente++];
+        try {
+          zip.agregar(a.nombre, await bajarConReintentos(a.url), a.fecha);
+        } catch (err) {
+          fallidos.push(a.nombre);
         }
-        // Si una vuelta entera no pudo copiar nada, cortar en vez de
-        // insistir para siempre.
-      } while (data.pendientes > 0 && data.copiadas > 0);
-
-      respaldoBarra.classList.remove('trabajando');
-      let texto = copiadas
-        ? 'Listo: ' + copiadas + (copiadas === 1 ? ' archivo nuevo copiado' : ' archivos nuevos copiados') + '.'
-        : 'Ya estaba todo copiado.';
-      if (fallidas) texto += ' ' + fallidas + (fallidas === 1 ? ' no se pudo bajar' : ' no se pudieron bajar') + (motivoFallas ? ' (' + motivoFallas + ')' : '') + ': volvé a sincronizar para reintentar.';
-      if (data.pendientes) texto += ' Quedaron ' + data.pendientes + ' sin copiar: volvé a sincronizar.';
-      pintarRespaldo(texto, fallidas || data.pendientes);
-      respaldoBarraFill.style.width = data.total
-        ? Math.round((data.total - data.pendientes - fallidas) / data.total * 100) + '%' : '100%';
+        hechos++;
+        relleno.style.width = Math.round(hechos / parte.archivos.length * 100) + '%';
+        estado.textContent = 'Bajando ' + hechos + ' de ' + parte.archivos.length + '…';
+      }
+    }
+    try {
+      await Promise.all(Array.from({ length: ZIP_EN_PARALELO }, trabajador));
+      if (fallidos.length) zip.agregar('no se pudieron bajar.txt', new TextEncoder().encode(fallidos.join('\r\n')), new Date());
+      estado.textContent = 'Armando el .zip…';
+      const blob = zip.cerrar();
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'boda-jyg' + (partesZip.length > 1 ? '-parte-' + (+caja.dataset.i + 1) : '') + '.zip';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+      estado.textContent = fallidos.length
+        ? 'Listo, pero ' + fallidos.length + ' no se pudieron bajar (la lista va adentro del .zip).'
+        : 'Listo: ' + parte.archivos.length + ' archivos.';
+      b.textContent = 'Descargar de nuevo';
     } catch (err) {
-      pintarRespaldo((copiadas ? 'Se copiaron ' + copiadas + ', pero después falló: ' : 'No se pudo sincronizar: ') + err.message, true);
+      estado.textContent = 'No se pudo armar el .zip: ' + err.message;
     } finally {
-      respaldoBarra.classList.remove('trabajando');
-      respaldoBtn.disabled = false;
-      respaldoBtn.textContent = 'Sincronizar';
+      $$('.zip-bajar').forEach(x => x.disabled = false);
     }
   });
 
-  // ---------- SISTEMA: importar el Sheet a D1 ----------
+  // ---------- SISTEMA: cambiar la clave ----------
 
-  $('#importarBtn').addEventListener('click', async () => {
-    const ok = await confirmar('¿Importar desde el Sheet?', 'Se reemplazan los invitados, canciones, regalo y textos de la base por los del Sheet.', 'Importar');
-    if (!ok) return;
-    const btn = $('#importarBtn');
-    const estado = $('#importarEstado');
+  $('#claveForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const nueva = $('#claveNueva').value.trim();
+    const repetida = $('#claveRepetida').value.trim();
+    const estado = $('#claveEstado');
+    estado.style.color = 'var(--danger-dark)';
+    if (!/^\d{4}$/.test(nueva)) { estado.textContent = 'Tienen que ser 4 números.'; return; }
+    if (nueva !== repetida) { estado.textContent = 'Las dos claves no coinciden.'; return; }
+    if (nueva === claveActual) { estado.textContent = 'Es la misma clave que ya tenés.'; return; }
+    const btn = $('#claveBtn');
     btn.disabled = true;
-    estado.classList.remove('hidden');
-    estado.style.color = '';
-    estado.textContent = 'Importando…';
     try {
-      const d = await gas('importarDesdeSheet', { reemplazar: true });
-      estado.textContent = 'Listo: ' + d.invitados + ' invitados, ' + d.canciones + ' canciones y ' + d.textos + ' textos.' +
-        (d.repetidos.length ? ' Quedaron afuera por nombre repetido: ' + d.repetidos.join(', ') + '.' : '');
+      await gas('adminCambiarClave', { nueva });
+      claveActual = nueva;
+      sessionStorage.setItem('mensajes-admin-clave', nueva);
+      $('#claveForm').reset();
+      estado.style.color = '';
+      estado.textContent = 'Listo: desde ahora se entra con la clave nueva.';
+      toast('Clave cambiada');
     } catch (err) {
-      estado.style.color = 'var(--danger-dark)';
-      estado.textContent = 'No se pudo importar: ' + err.message;
+      estado.textContent = 'No se pudo cambiar: ' + err.message;
     } finally {
       btn.disabled = false;
     }

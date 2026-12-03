@@ -390,7 +390,7 @@
   </div>
 
   <div class="content">
-    <p class="intro">Subí tus fotos y mirá las que van subiendo los demás invitados</p>
+    <p class="intro" id="introTexto">Subí tus fotos y mirá las que van subiendo los demás invitados</p>
     <div class="state-msg hidden" id="stateMsg"></div>
     <div class="masonry" id="masonryGrid"></div>
     <div id="scrollSentinel"></div>
@@ -587,6 +587,7 @@
   // consulta no revela la galería antes de tiempo.
   async function consultarGaleriaVisible() {
     const data = await pedirJson(GAS_URL + "?tipo=galeriaVisible", 3);
+    if (data && typeof data.subida === 'boolean') aplicarSubida(data.subida);
     if (data && typeof data.visible === 'boolean') {
       try { localStorage.setItem('galeriaVisible', String(data.visible)); } catch (err) {}
       return data.visible;
@@ -597,6 +598,16 @@
       if (guardado === 'false') return false;
     } catch (err) {}
     return null;
+  }
+
+  // Modo álbum (después de la fiesta, se cierra desde el admin): se ven y se
+  // descargan las fotos, pero ya no se suben.
+  function aplicarSubida(abierta) {
+    document.getElementById('uploadBtn').classList.toggle('hidden', !abierta);
+    document.getElementById('cameraBtn').classList.toggle('hidden', !abierta || camaraVencida());
+    document.getElementById('introTexto').textContent = abierta
+      ? 'Subí tus fotos y mirá las que van subiendo los demás invitados'
+      : 'Las fotos de nuestra boda. ¡Gracias por compartirlas!';
   }
 
   let generacionGaleria = 0;   // cambia en cada loadGaleria(): descarta respuestas viejas
@@ -1205,7 +1216,8 @@
     // 400/413/415: el Worker rechazó esta foto en sí (formato o tamaño).
     // Reintentarla no sirve y, como la cola va en orden, trabaría a todas
     // las que vienen detrás.
-    if ([400, 413, 415].includes(res.status)) throw new FotoRechazada(res.status);
+    // 403: la galería ya está cerrada (modo álbum).
+    if ([400, 403, 413, 415].includes(res.status)) throw new FotoRechazada(res.status);
     if (res.status === 409) throw new FotoRepetida();
     const data = await res.json();
     log('  cuerpo:', data);
@@ -1388,9 +1400,11 @@
   // El botón de cámara deja de mostrarse el día después de la boda: ya no
   // tiene sentido invitar a "sacar una foto ahora" pasado ese momento.
   // Subir desde la galería del dispositivo sigue disponible sin límite.
+  function camaraVencida() {
+    return new Date() >= new Date(2027, 9, 24, 10, 0, 0);
+  }
   (function ocultarCamaraTrasLaBoda() {
-    const finCamara = new Date(2027, 9, 24, 10, 0, 0);
-    if (new Date() >= finCamara) {
+    if (camaraVencida()) {
       document.getElementById('cameraBtn').classList.add('hidden');
       document.getElementById('uploadBtn').classList.add('solo');
     }

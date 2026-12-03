@@ -9,10 +9,11 @@
 // La clave del admin se guarda como HMAC-SHA256 con el secreto CLAVE_SECRETO
 // del Worker (npx wrangler secret put CLAVE_SECRETO): sin ese secreto, ver
 // la base no alcanza para sacar la clave. Con 5 intentos fallidos seguidos
-// desde una IP, esa IP queda bloqueada INTENTOS_BLOQUEO_MS.
+// desde una IP, esa IP queda bloqueada INTENTOS_BLOQUEO_MS. Se cambia desde
+// el admin (adminCambiarClave).
 //
-// Mientras la base no tenga la clave (antes de importar desde el Sheet), la
-// clave se sigue validando contra Apps Script (GAS_URL).
+// Los datos se importaron del Sheet una sola vez (2026-12-03); desde ahí el
+// Sheet y Apps Script ya no se usan.
 
 const BUSQUEDA_MIN_LETRAS = 3;
 const BUSQUEDA_MAX_RESULTADOS = 8;
@@ -26,6 +27,7 @@ const TEXTOS_MAX_LARGO = 500;
 const TEXTOS_MAX_CAMBIOS = 300;
 const INTENTOS_MAX = 5;
 const INTENTOS_BLOQUEO_MS = 10 * 60 * 1000;
+const IMPORTAR_MAX = 1000;
 
 // ---------- Utilidades ----------
 
@@ -75,16 +77,6 @@ function igualesSinFiltrar(a, b) {
   return dif === 0;
 }
 
-async function claveContraSheet(env, clave) {
-  try {
-    const res = await fetch(env.GAS_URL + '?tipo=verificarClave&clave=' + encodeURIComponent(clave));
-    const data = await res.json();
-    return data.ok === true;
-  } catch (err) {
-    return false;
-  }
-}
-
 // Devuelve { ok, bloqueado }. Cuenta los fallos por IP.
 export async function verificarClave(env, clave, ip) {
   clave = String(clave || '').trim();
@@ -95,7 +87,7 @@ export async function verificarClave(env, clave, ip) {
   if (!clave) return { ok: false, bloqueado: false };
 
   const guardada = await leerConfig(env, 'ClaveHash');
-  const ok = guardada ? igualesSinFiltrar(await hashClave(env, clave), guardada) : await claveContraSheet(env, clave);
+  const ok = !!guardada && igualesSinFiltrar(await hashClave(env, clave), guardada);
 
   if (ok) {
     if (intento) await env.DB.prepare('DELETE FROM intentos WHERE ip = ?').bind(ip).run();
@@ -324,91 +316,41 @@ async function getGaleriaVisible(env) {
   return String(v == null ? 'true' : v).trim().toLowerCase() !== 'false';
 }
 
-// ---------- Importar desde el Sheet (una vez, al migrar) ----------
-// Lee todo por la API de Apps Script con la clave del admin y lo copia a D1,
-// reemplazando lo que hubiera. Si D1 ya tiene invitados, hay que mandar
-// reemplazar: true (para no pisar sin querer datos cargados después).
+// ---------- Importar invitados desde un CSV (admin) ----------
+// Solo agrega: los nombres que ya están se saltean (no se pisa nada).
 
-async function pedirGas(env, query, cuerpo) {
-  const res = cuerpo
-    ? await fetch(env.GAS_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(cuerpo) })
-    : await fetch(env.GAS_URL + '?' + query);
-  if (!res.ok) throw new Error('Apps Script respondió ' + res.status);
-  return res.json();
+async function adminImportarInvitados(env, params) {
+  const lista = Array.isArray(params.invitados) ? params.invitados : null;
+  if (!lista || !lista.length) return { ok: false, error: 'No llegó ningún invitado' };
+  if (lista.length > IMPORTAR_MAX) return { ok: false, error: 'Son demasiados juntos (máximo ' + IMPORTAR_MAX + ')' };
+  const { results } = await env.DB.prepare('SELECT nombre_norm FROM invitados').all();
+  const existentes = new Set(results.map(r => r.nombre_norm));
+  const repetidos = [];
+  const sentencias = [];
+  lista.forEach(g => {
+    const nombre = String((g && g.nombre) || '').trim().slice(0, 100);
+    const norm = normalizarTexto(nombre);
+    if (!norm) return;
+    if (existentes.has(norm)) { repetidos.push(nombre); return; }
+    existentes.add(norm);
+    const tipo = TIPOS_INVITADO.includes(g.tipo) ? g.tipo : 'Invitado';
+    sentencias.push(env.DB.prepare('INSERT INTO invitados (nombre, nombre_norm, tipo, capitan) VALUES (?, ?, ?, ?)')
+      .bind(nombre, norm, tipo, g.capitan === true ? 1 : 0));
+  });
+  if (sentencias.length) await env.DB.batch(sentencias);
+  return { ok: true, agregados: sentencias.length, repetidos };
 }
 
-async function importarDesdeSheet(env, params) {
-  const clave = String(params.clave || '').trim();
-  if (!(await claveContraSheet(env, clave))) return { ok: false, error: 'La clave no coincide con la del Sheet' };
+async function adminCambiarClave(env, params) {
+  const nueva = String(params.nueva || '').trim();
+  if (!/^\d{4}$/.test(nueva)) return { ok: false, error: 'La clave tiene que tener 4 números' };
+  await guardarConfig(env, 'ClaveHash', await hashClave(env, nueva)).run();
+  return { ok: true };
+}
 
-  const ya = await env.DB.prepare('SELECT COUNT(*) AS n FROM invitados').first();
-  if (ya.n > 0 && params.reemplazar !== true) {
-    return { ok: false, error: 'La base ya tiene ' + ya.n + ' invitados: mandá reemplazar para pisarlos' };
-  }
-
-  const [lista, canciones, regalo, textos, modo, galeria] = await Promise.all([
-    pedirGas(env, null, { tipo: 'adminListarInvitados', clave }),
-    pedirGas(env, 'tipo=canciones'),
-    pedirGas(env, 'tipo=regalo'),
-    pedirGas(env, 'tipo=textos'),
-    pedirGas(env, 'tipo=modoIndex'),
-    pedirGas(env, 'tipo=galeriaVisible')
-  ]);
-  if (!lista.ok || !Array.isArray(lista.invitados)) throw new Error('No llegó la lista de invitados');
-
-  const vistos = new Set();
-  const repetidos = [];
-  const invitados = [];
-  lista.invitados.forEach(g => {
-    const norm = normalizarTexto(g.nombre);
-    if (!norm) return;
-    if (vistos.has(norm)) { repetidos.push(g.nombre); return; }
-    vistos.add(norm);
-    invitados.push(g);
-  });
-
-  const db = env.DB;
-  const sentencias = [
-    db.prepare('DELETE FROM invitados'),
-    db.prepare("DELETE FROM sqlite_sequence WHERE name = 'invitados'"),
-    db.prepare('DELETE FROM canciones'),
-    db.prepare('DELETE FROM regalo'),
-    db.prepare('DELETE FROM textos')
-  ];
-  invitados.forEach(g => {
-    const pago = String(g.pago || '').trim();
-    sentencias.push(db.prepare(
-      `INSERT INTO invitados (nombre, nombre_norm, confirmado, fecha_confirmacion, restricciones, detalle, pago, capitan, tipo)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    ).bind(String(g.nombre).trim(), normalizarTexto(g.nombre), g.confirmado ? 1 : 0, g.confirmado && g.fecha ? g.fecha : null,
-      (g.restricciones || []).join(', '), String(g.detalle || ''),
-      PAGO_VALORES.includes(pago) ? pago : (g.confirmado ? 'NO' : PAGO_POR_DEFECTO),
-      g.capitan ? 1 : 0, TIPOS_INVITADO.includes(g.tipo) ? g.tipo : 'Invitado'));
-  });
-  (Array.isArray(canciones) ? canciones : []).forEach(c => {
-    const texto = String(c.cancion || '').trim();
-    if (texto) sentencias.push(db.prepare('INSERT INTO canciones (cancion) VALUES (?)').bind(texto));
-  });
-  CAMPOS_REGALO.forEach(campo => {
-    const v = regalo && regalo[campo] !== undefined && regalo[campo] !== null ? String(regalo[campo]) : '';
-    sentencias.push(db.prepare('INSERT INTO regalo (campo, valor) VALUES (?, ?)').bind(campo, v));
-  });
-  Object.entries((textos && textos.textos) || {}).forEach(([k, t]) => {
-    if (CLAVE_TEXTO.test(k)) sentencias.push(db.prepare('INSERT INTO textos (clave, invitado, familiar) VALUES (?, ?, ?)').bind(k, t.i || '', t.f || ''));
-  });
-  sentencias.push(guardarConfig(env, 'ModoIndex', MODOS_INDEX_VALIDOS.includes(modo && modo.modo) ? modo.modo : 'invitacion'));
-  sentencias.push(guardarConfig(env, 'GaleriaVisible', String(!(galeria && galeria.visible === false))));
-  sentencias.push(guardarConfig(env, 'ClaveHash', await hashClave(env, clave)));
-  // batch() corre todo en una transacción: o se copia todo o nada.
-  await db.batch(sentencias);
-
-  return {
-    ok: true,
-    invitados: invitados.length,
-    repetidos,
-    canciones: Array.isArray(canciones) ? canciones.length : 0,
-    textos: Object.keys((textos && textos.textos) || {}).length
-  };
+export async function getGaleriaSubida(env) {
+  const v = await leerConfig(env, 'GaleriaSubida');
+  return String(v == null ? 'true' : v).trim().toLowerCase() !== 'false';
 }
 
 // ---------- Router de /api ----------
@@ -427,7 +369,7 @@ export async function manejarApi(request, env, url, responder) {
       return r(v.bloqueado ? { ok: false, bloqueado: true, error: 'Demasiados intentos: esperá 10 minutos' } : { ok: v.ok });
     }
     if (tipo === 'modoIndex') return r({ modo: await getModoIndex(env) });
-    if (tipo === 'galeriaVisible') return r({ visible: await getGaleriaVisible(env) });
+    if (tipo === 'galeriaVisible') return r({ visible: await getGaleriaVisible(env), subida: await getGaleriaSubida(env) });
     if (tipo === 'buscarInvitado') return r(await buscarInvitado(env, p.get('q')));
     if (tipo === 'textos') return r(await getTextos(env));
     // La lista completa solo con la clave de admin.
@@ -446,7 +388,6 @@ export async function manejarApi(request, env, url, responder) {
   if (!params || typeof params !== 'object') return r({ ok: false, error: 'Formato inválido' });
 
   if (params.tipo === 'cancion') return r(await addCancion(env, params));
-  if (params.tipo === 'importarDesdeSheet') return r(await importarDesdeSheet(env, params));
 
   const ADMIN = {
     setModoIndex: async () => {
@@ -459,13 +400,19 @@ export async function manejarApi(request, env, url, responder) {
       await guardarConfig(env, 'GaleriaVisible', String(visible)).run();
       return { ok: true };
     },
+    // Subir fotos y mensajes: false = modo álbum (después de la fiesta).
+    setGaleriaSubida: async () => {
+      const subida = params.subida !== false && params.subida !== 'false';
+      await guardarConfig(env, 'GaleriaSubida', String(subida)).run();
+      return { ok: true };
+    },
+    adminCambiarClave: () => adminCambiarClave(env, params),
+    adminImportarInvitados: () => adminImportarInvitados(env, params),
     adminListarInvitados: () => adminListarInvitados(env),
     adminGuardarInvitado: () => adminGuardarInvitado(env, params),
     adminBorrarInvitado: () => adminBorrarInvitado(env, params),
     adminGuardarRegalo: () => adminGuardarRegalo(env, params),
     adminGuardarTextos: () => adminGuardarTextos(env, params),
-    // El respaldo a Drive sigue en Apps Script (el admin lo llama directo).
-    sincronizarDrive: async () => ({ ok: false, error: 'El respaldo en Drive se pide a Apps Script' })
   };
   if (Object.prototype.hasOwnProperty.call(ADMIN, params.tipo)) {
     const v = await verificarClave(env, params.clave, ip);

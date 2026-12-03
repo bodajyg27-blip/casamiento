@@ -1,3 +1,8 @@
+// ⚠️ OBSOLETO desde el 2026-12-03: el sitio ya no usa este script ni el Google
+// Sheet. Los datos están en Cloudflare D1 (worker/src/datos.js, que replica
+// esta misma API en /api) y el respaldo en Drive se reemplazó por "Descargar
+// todo" en el admin. Queda solo como referencia histórica.
+//
 // Este script lee y escribe el Google Sheet (invitados/RSVP, canciones,
 // regalo, modo del sitio, visibilidad de la galería y la clave del admin).
 // Las fotos de la galería, el carrusel y los mensajes de video viven en
