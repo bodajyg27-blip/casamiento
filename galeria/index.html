@@ -588,6 +588,11 @@
   async function consultarGaleriaVisible() {
     const data = await pedirJson(GAS_URL + "?tipo=galeriaVisible", 3);
     if (data && typeof data.subida === 'boolean') aplicarSubida(data.subida);
+    // Álbumes visibles (Save the date, Preboda, Boda): la grilla muestra solo esos.
+    if (data && Array.isArray(data.albumes)) {
+      albumesVisibles = data.albumes;
+      try { localStorage.setItem('albumesVisibles', JSON.stringify(data.albumes)); } catch (err) {}
+    }
     if (data && typeof data.visible === 'boolean') {
       try { localStorage.setItem('galeriaVisible', String(data.visible)); } catch (err) {}
       return data.visible;
@@ -599,6 +604,9 @@
     } catch (err) {}
     return null;
   }
+
+  let albumesVisibles = null;   // null = todavía no se sabe: se piden todas
+  try { albumesVisibles = JSON.parse(localStorage.getItem('albumesVisibles')); } catch (err) {}
 
   // Modo álbum (después de la fiesta, se cierra desde el admin): se ven y se
   // descargan las fotos, pero ya no se suben.
@@ -736,7 +744,8 @@
   // el usuario vuelve a subir, se vuelve a pedir sola.
 
   async function pedirPagina(pagina) {
-    const data = await pedirJson(MEDIA_URL + `/fotos?pagina=${pagina}&porPagina=${PAGE_SIZE}`, 4);
+    const filtro = Array.isArray(albumesVisibles) ? '&albumes=' + encodeURIComponent(albumesVisibles.join(',')) : '';
+    const data = await pedirJson(MEDIA_URL + `/fotos?pagina=${pagina}&porPagina=${PAGE_SIZE}${filtro}`, 4);
     return (data && Array.isArray(data.fotos)) ? data : null;
   }
 

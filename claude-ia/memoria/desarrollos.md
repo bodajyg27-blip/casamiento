@@ -356,3 +356,10 @@ Varias imágenes provistas por el usuario venían con fondos que no eran transpa
 - Apps Script nuevo y reducido: `documentos/AppsScript_Respaldo.gs`. Solo `sincronizarDrive`; **no usa el Sheet**: valida la clave contra el Worker (`/api?tipo=verificarClave`) y guarda el ID de la carpeta en las propiedades del script (si no hay, reusa la carpeta «Casamiento J&G - Respaldo» que ya existe). Errores con `console.error`.
 - Pendiente del usuario: pegar ese archivo en el proyecto de Apps Script, correr `autorizarRespaldo()` y publicar una **nueva versión de la misma implementación** (así la URL no cambia). Hasta entonces sigue andando el script viejo, que valida la clave contra el Sheet: no borrar el Sheet ni cambiar la clave antes de publicar el nuevo.
 - El Sheet se puede borrar después; el proyecto de Apps Script, no.
+
+## Álbumes de fotos (2026-12-03) — publicado
+
+- Tres álbumes fijos: Save the date, Preboda y Boda. Las fotos que ya estaban quedan en Save the date (si una foto no tiene fila en `fotos_album`, va a Save the date).
+- Los invitados suben siempre a Boda. Desde el admin (Contenido → Fotos → Subir) se elige el álbum, y se pueden mover fotos de álbum desde la selección o el visor.
+- La galería muestra una sola grilla con los álbumes visibles. El interruptor de cada álbum está en Inicio. La TV muestra todos.
+- Migración `0003_albumes.sql` aplicada en remoto y Worker desplegado.

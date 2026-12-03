@@ -219,6 +219,11 @@
   .foto .ck svg { width: 14px; height: 14px; stroke-width: 3; opacity: 0; }
   .foto.sel .ck svg { opacity: 1; }
   .foto.oculta img { opacity: .35; filter: grayscale(1); }
+  .alb-fila { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+  .alb-fila .seg { flex: none; }
+  .alb-fila .seg button { padding: 6px 12px; }
+  .foto .alb { position: absolute; left: 6px; top: 6px; background: rgba(0,0,0,.55); color: #fff; border-radius: 10px; padding: 1px 7px; font-size: 11px; }
+  .alb-opciones { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
   .foto .marcas { position: absolute; left: 6px; bottom: 6px; display: flex; gap: 4px; }
   .foto .marca { background: rgba(0,0,0,.62); color: #fff; border-radius: 12px; padding: 2px 7px; font-size: 12px; display: flex; gap: 3px; align-items: center; }
   .foto .marca svg { width: 13px; height: 13px; }
@@ -460,11 +465,13 @@
             <button data-modo="invitacion">Invitación</button>
             <button data-modo="galeria">Galería</button>
           </div>
-          <div class="switch-label">Fotos de la galería</div>
-          <div class="seg" id="galeriaSwitch">
-            <button data-visible="true">Visibles</button>
-            <button data-visible="false">Ocultas</button>
+          <div class="switch-label">Álbumes que se ven en la galería</div>
+          <div id="albumesSwitch">
+            <div class="alb-fila"><span class="grow">Save the date</span><div class="seg" data-album="savethedate"><button data-visible="true">Visible</button><button data-visible="false">Oculto</button></div></div>
+            <div class="alb-fila"><span class="grow">Preboda</span><div class="seg" data-album="preboda"><button data-visible="true">Visible</button><button data-visible="false">Oculto</button></div></div>
+            <div class="alb-fila"><span class="grow">Boda</span><div class="seg" data-album="boda"><button data-visible="true">Visible</button><button data-visible="false">Oculto</button></div></div>
           </div>
+          <div class="small muted" style="margin-top:6px">Lo oculto no aparece en la galería, pero la TV del salón muestra todo. Los invitados suben siempre a «Boda».</div>
           <div class="switch-label">Subir fotos y mensajes</div>
           <div class="seg" id="subidaSwitch">
             <button data-subida="true">Abierto</button>
@@ -517,10 +524,19 @@
         </div>
 
         <div id="c-fotos">
-          <div class="row" style="margin-top:14px">
+          <div class="chips" id="filtroAlbum" style="margin-top:12px;padding-bottom:0">
+            <button class="chip on" data-a="">Todos los álbumes</button>
+            <button class="chip" data-a="savethedate">Save the date <span data-n="savethedate"></span></button>
+            <button class="chip" data-a="preboda">Preboda <span data-n="preboda"></span></button>
+            <button class="chip" data-a="boda">Boda <span data-n="boda"></span></button>
+          </div>
+          <div class="row" style="margin-top:12px;gap:8px">
             <span class="muted small grow" id="fotosInfo"></span>
+            <button class="btn ghost" style="padding:5px 14px" id="btnSubirFotos"><i data-i="upload" style="width:16px;height:16px"></i>Subir</button>
             <button class="btn ghost" style="padding:5px 14px" id="btnSel">Seleccionar</button>
           </div>
+          <input type="file" id="fotosInput" accept="image/*,.heic,.heif" multiple class="hidden">
+          <div class="small hidden" id="subirEstado" style="margin-top:8px"></div>
           <div class="chips hidden" id="filtroFotos" style="margin-top:12px;padding-bottom:0">
             <button class="chip on" data-f="todas">Todas</button>
             <button class="chip" data-f="ocultas">Ocultas <span id="nOcultas"></span></button>
@@ -674,7 +690,7 @@
       <button data-tab="sistema"><i data-i="settings"></i>Sistema</button>
     </nav>
 
-    <div class="accion-flotante hidden" id="accionSel"><span id="selTexto">0 seleccionadas</span><button class="btn claro" id="btnOcultarSel"><i data-i="eyeOff" style="width:17px;height:17px"></i>Ocultar</button><button class="btn claro" id="btnMostrarSel"><i data-i="eye" style="width:17px;height:17px"></i>Mostrar</button><button class="btn" id="btnBorrarSel"><i data-i="trash" style="width:17px;height:17px"></i>Borrar</button></div>
+    <div class="accion-flotante hidden" id="accionSel"><span id="selTexto">0 seleccionadas</span><button class="btn claro" id="btnAlbumSel"><i data-i="image" style="width:17px;height:17px"></i>Álbum</button><button class="btn claro" id="btnOcultarSel"><i data-i="eyeOff" style="width:17px;height:17px"></i>Ocultar</button><button class="btn claro" id="btnMostrarSel"><i data-i="eye" style="width:17px;height:17px"></i>Mostrar</button><button class="btn" id="btnBorrarSel"><i data-i="trash" style="width:17px;height:17px"></i>Borrar</button></div>
   </div>
 
   <!-- Hoja: editar / agregar invitado -->
@@ -715,6 +731,7 @@
         <button class="mini" id="visorAnt" aria-label="Anterior"><i data-i="chevL"></i></button>
         <button class="mini" id="visorSig" aria-label="Siguiente"><i data-i="chevron"></i></button>
         <div class="info"><b id="visorNombre"></b><span id="visorFecha"></span></div>
+        <button class="mini" id="visorAlbum" aria-label="Cambiar de álbum" title="Cambiar de álbum"><i data-i="image"></i></button>
         <button class="mini" id="visorOcultar" aria-label="Ocultar"><i data-i="eyeOff"></i></button>
         <button class="mini danger" id="visorBorrar" aria-label="Borrar"><i data-i="trash"></i></button>
         <button class="mini" data-cerrar="ovFoto" aria-label="Cerrar"><i data-i="x"></i></button>
@@ -723,6 +740,19 @@
   </div>
 
   <!-- Confirmación -->
+  <!-- Elegir álbum (para mover fotos o para subir) -->
+  <div class="overlay" id="ovAlbum" style="align-items:center;z-index:60">
+    <div class="modal">
+      <b id="albTitulo" style="font-size:20px">¿A qué álbum?</b>
+      <div class="alb-opciones">
+        <button class="btn sec" data-album="savethedate">Save the date</button>
+        <button class="btn sec" data-album="preboda">Preboda</button>
+        <button class="btn sec" data-album="boda">Boda</button>
+      </div>
+      <div class="acciones"><button class="btn ghost" data-cerrar="ovAlbum">Cancelar</button></div>
+    </div>
+  </div>
+
   <div class="overlay" id="ovConfirm" style="align-items:center">
     <div class="modal">
       <b id="cTitulo" style="font-size:20px"></b>
@@ -1141,7 +1171,7 @@
   // ---------- Switches del sitio (modo y visibilidad de la galería) ----------
 
   const modoBtns = $$('#modoSwitch button');
-  const galeriaBtns = $$('#galeriaSwitch button');
+  // Un interruptor por álbum (Save the date, Preboda, Boda).
   const subidaBtns = $$('#subidaSwitch button');
 
   // Modo álbum: con la subida cerrada la galería solo deja ver y descargar.
@@ -1176,7 +1206,9 @@
     try {
       const res = await fetch(GAS_URL + '?tipo=galeriaVisible');
       const data = await res.json();
-      galeriaBtns.forEach(b => b.classList.toggle('on', (b.dataset.visible === 'true') === data.visible));
+      const visibles = Array.isArray(data.albumes) ? data.albumes : [];
+      $$('#albumesSwitch .seg').forEach(seg => seg.querySelectorAll('button').forEach(b =>
+        b.classList.toggle('on', (b.dataset.visible === 'true') === visibles.includes(seg.dataset.album))));
       if (typeof data.subida === 'boolean') subidaBtns.forEach(b => b.classList.toggle('on', (b.dataset.subida === 'true') === data.subida));
     } catch (err) {}
   }
@@ -1205,24 +1237,23 @@
     }
   }));
 
-  galeriaBtns.forEach(btn => btn.addEventListener('click', async () => {
-    if (btn.classList.contains('on')) return;
+  $('#albumesSwitch').addEventListener('click', async e => {
+    const btn = e.target.closest('button');
+    if (!btn || btn.classList.contains('on')) return;
+    const seg = btn.closest('.seg');
     const visible = btn.dataset.visible === 'true';
-    galeriaBtns.forEach(b => b.disabled = true);
+    const botones = [...seg.querySelectorAll('button')];
+    botones.forEach(b => b.disabled = true);
     try {
-      await fetch(GAS_URL, {
-        method: 'POST',
-        mode: 'no-cors',
-        body: JSON.stringify({ tipo: 'setGaleriaVisible', visible, clave: claveActual })
-      });
-      galeriaBtns.forEach(b => b.classList.toggle('on', b === btn));
-      toast(visible ? 'Las fotos vuelven a ser visibles' : 'Las fotos quedan ocultas hasta que las muestres');
+      await gas('setAlbumVisible', { album: seg.dataset.album, visible });
+      botones.forEach(b => b.classList.toggle('on', b === btn));
+      toast('«' + NOMBRES_ALBUM[seg.dataset.album] + '» ' + (visible ? 'se ve en la galería' : 'queda oculto en la galería'));
     } catch (err) {
-      toast('No se pudo cambiar la visibilidad, probá de nuevo');
+      toast('No se pudo cambiar, probá de nuevo');
     } finally {
-      galeriaBtns.forEach(b => b.disabled = false);
+      botones.forEach(b => b.disabled = false);
     }
-  }));
+  });
 
   // ---------- INVITADOS ----------
 
@@ -1578,6 +1609,9 @@
   // fotos: las del filtro elegido (Todas / Ocultas / Reportadas).
   let fotosTodas = [];
   let filtroFotos = 'todas';
+  let filtroAlbum = '';   // '' = todos los álbumes
+  const NOMBRES_ALBUM = { savethedate: 'Save the date', preboda: 'Preboda', boda: 'Boda' };
+  const CORTOS_ALBUM = { savethedate: 'STD', preboda: 'Preboda', boda: 'Boda' };
   let fotos = [];
   let fotosMostradas = 0;
   let selModo = false;
@@ -1606,10 +1640,128 @@
   }
 
   function filtrarFotos() {
-    if (filtroFotos === 'ocultas') return fotosTodas.filter(f => f.oculta);
-    if (filtroFotos === 'reportadas') return fotosTodas.filter(f => f.reportes > 0);
-    return fotosTodas;
+    let lista = filtroAlbum ? fotosTodas.filter(f => f.album === filtroAlbum) : fotosTodas;
+    if (filtroFotos === 'ocultas') lista = lista.filter(f => f.oculta);
+    if (filtroFotos === 'reportadas') lista = lista.filter(f => f.reportes > 0);
+    return lista;
   }
+
+  $('#filtroAlbum').addEventListener('click', e => {
+    const b = e.target.closest('.chip');
+    if (!b) return;
+    filtroAlbum = b.dataset.a;
+    $$('#filtroAlbum .chip').forEach(x => x.classList.toggle('on', x === b));
+    aplicarFiltroFotos();
+  });
+
+  // Elegir un álbum: devuelve su clave, o null si se cancela.
+  let albumElegido = null;
+  function elegirAlbum(titulo) {
+    $('#albTitulo').textContent = titulo;
+    abrir('ovAlbum');
+    return new Promise(resolve => { albumElegido = resolve; });
+  }
+  $('#ovAlbum').addEventListener('click', e => {
+    const b = e.target.closest('[data-album]');
+    const fuera = e.target.id === 'ovAlbum' || e.target.closest('[data-cerrar]');
+    if (!b && !fuera) return;
+    cerrar('ovAlbum');
+    if (albumElegido) { albumElegido(b ? b.dataset.album : null); albumElegido = null; }
+  });
+
+  async function moverFotos(ids, album) {
+    const res = await fetch(MEDIA_URL + '/albumes', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ clave: claveActual, ids, album })
+    });
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.error || 'No se pudo mover');
+    fotosTodas.forEach(f => { if (ids.includes(f.id)) f.album = album; });
+  }
+
+  $('#btnAlbumSel').addEventListener('click', async () => {
+    const ids = [...seleccion];
+    const album = await elegirAlbum('¿A qué álbum van ' + (ids.length === 1 ? 'esta foto?' : 'estas ' + ids.length + ' fotos?'));
+    if (!album) return;
+    try {
+      await moverFotos(ids, album);
+      toast((ids.length === 1 ? 'Foto movida' : ids.length + ' fotos movidas') + ' a «' + NOMBRES_ALBUM[album] + '»');
+      aplicarFiltroFotos();
+    } catch (err) {
+      toast(err.message);
+    }
+  });
+
+  // Subir desde el admin: se elige el álbum (las de la preboda, por ejemplo).
+  // Igual que la galería: se achica a 1600 px, miniatura de 600 px y huella
+  // del archivo original para no subir dos veces la misma.
+  const SUBIR_MAX_DIM = 1600;
+  const SUBIR_THUMB_DIM = 600;
+  let albumParaSubir = null;
+  $('#btnSubirFotos').addEventListener('click', async () => {
+    albumParaSubir = await elegirAlbum('¿A qué álbum las subís?');
+    if (albumParaSubir) $('#fotosInput').click();
+  });
+
+  async function achicar(img, max, calidad) {
+    const escala = Math.min(1, max / Math.max(img.width, img.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(img.width * escala);
+    canvas.height = Math.round(img.height * escala);
+    canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+    const webp = await canvasABlob(canvas, 'image/webp', calidad);
+    if (webp && webp.type === 'image/webp') return webp;
+    return canvasABlob(canvas, 'image/jpeg', calidad);
+  }
+
+  $('#fotosInput').addEventListener('change', async e => {
+    const archivos = [...e.target.files];
+    e.target.value = '';
+    const album = albumParaSubir;
+    if (!archivos.length || !album) return;
+    const estado = $('#subirEstado');
+    const btn = $('#btnSubirFotos');
+    btn.disabled = true;
+    estado.classList.remove('hidden');
+    estado.style.color = '';
+    let subidas = 0, repetidas = 0, fallas = 0;
+    for (let i = 0; i < archivos.length; i++) {
+      estado.textContent = 'Subiendo ' + (i + 1) + ' de ' + archivos.length + ' a «' + NOMBRES_ALBUM[album] + '»…';
+      try {
+        const file = archivos[i];
+        let img;
+        try {
+          img = await abrirImagen(file);
+        } catch (err) {
+          if (!esHeic(file)) throw err;
+          img = await abrirImagen(await convertirHeic(file, 0.92));
+        }
+        const foto = await achicar(img, SUBIR_MAX_DIM, 0.85);
+        const thumb = await achicar(img, SUBIR_THUMB_DIM, 0.75);
+        const form = new FormData();
+        form.append('foto', foto, file.name);
+        form.append('thumb', thumb, 'thumb');
+        form.append('nombre', file.name);
+        form.append('hash', await huellaArchivo(file));
+        form.append('album', album);
+        form.append('clave', claveActual);
+        const res = await fetch(MEDIA_URL + '/fotos', { method: 'POST', body: form });
+        if (res.status === 409) { repetidas++; continue; }
+        const data = await res.json();
+        if (!data.success) throw new Error(data.error);
+        subidas++;
+      } catch (err) {
+        fallas++;
+      }
+    }
+    btn.disabled = false;
+    estado.textContent = subidas + (subidas === 1 ? ' subida' : ' subidas') + ' a «' + NOMBRES_ALBUM[album] + '»' +
+      (repetidas ? ', ' + repetidas + (repetidas === 1 ? ' ya estaba' : ' ya estaban') : '') +
+      (fallas ? ', ' + fallas + ' no se pudieron subir' : '') + '.';
+    if (fallas) estado.style.color = 'var(--danger-dark)';
+    await cargarFotos();
+  });
 
   function aplicarFiltroFotos() {
     salirSeleccion();
@@ -1638,6 +1790,10 @@
     $('#nFotos').textContent = fotosTodas.length;
     $('#kFotos').textContent = fmtNum(visibles);
     $('#nOcultas').textContent = ocultas ? '(' + ocultas + ')' : '';
+    Object.keys(NOMBRES_ALBUM).forEach(a => {
+      const n = fotosTodas.filter(f => f.album === a).length;
+      $(`#filtroAlbum [data-n="${a}"]`).textContent = '(' + n + ')';
+    });
     $('#nReportadas').textContent = reportadas ? '(' + reportadas + ')' : '';
     $('#filtroFotos').classList.toggle('hidden', !ocultas && !reportadas && filtroFotos === 'todas');
     $('#fotosInfo').textContent = visibles + (visibles === 1 ? ' foto a la vista' : ' fotos a la vista') +
@@ -1672,7 +1828,7 @@
   function pintarMasFotos() {
     const grid = $('#gridFotos');
     const lote = fotos.slice(fotosMostradas, fotosMostradas + LOTE_FOTOS);
-    const html = lote.map(f => `<div class="foto${f.oculta ? ' oculta' : ''}" data-id="${esc(f.id)}"><img loading="lazy" alt="" src="${esc(f.thumb || f.directo)}">${marcasDeFoto(f)}<span class="ck">${icono('check')}</span></div>`).join('');
+    const html = lote.map(f => `<div class="foto${f.oculta ? ' oculta' : ''}" data-id="${esc(f.id)}"><img loading="lazy" alt="" src="${esc(f.thumb || f.directo)}">${filtroAlbum ? '' : `<span class="alb">${esc(CORTOS_ALBUM[f.album] || '')}</span>`}${marcasDeFoto(f)}<span class="ck">${icono('check')}</span></div>`).join('');
     grid.insertAdjacentHTML('beforeend', html);
     fotosMostradas += lote.length;
     $('#btnMasFotos').classList.toggle('hidden', fotosMostradas >= fotos.length);
@@ -1763,7 +1919,7 @@
   function mostrarEnVisor() {
     const f = fotos[visorIdx];
     $('#visorImg').src = f.directo;
-    $('#visorNombre').textContent = f.nombre + (f.oculta ? ' · oculta' : '') + (f.reportes ? ' · ' + f.reportes + (f.reportes === 1 ? ' reporte' : ' reportes') : '');
+    $('#visorNombre').textContent = f.nombre + ' · ' + (NOMBRES_ALBUM[f.album] || '') + (f.oculta ? ' · oculta' : '') + (f.reportes ? ' · ' + f.reportes + (f.reportes === 1 ? ' reporte' : ' reportes') : '');
     $('#visorFecha').textContent = fmtFecha(f.fecha) + ' · ' + (visorIdx + 1) + ' de ' + fotos.length;
     $('#visorOcultar').innerHTML = icono(f.oculta ? 'eye' : 'eyeOff');
     $('#visorOcultar').setAttribute('aria-label', f.oculta ? 'Mostrar' : 'Ocultar');
@@ -1778,6 +1934,22 @@
   }
   $('#visorAnt').addEventListener('click', () => { if (visorIdx > 0) { visorIdx--; mostrarEnVisor(); } });
   $('#visorSig').addEventListener('click', () => { if (visorIdx < fotos.length - 1) { visorIdx++; mostrarEnVisor(); } });
+  $('#visorAlbum').addEventListener('click', async () => {
+    const f = fotos[visorIdx];
+    const album = await elegirAlbum('¿A qué álbum va esta foto?');
+    if (!album || album === f.album) return;
+    try {
+      await moverFotos([f.id], album);
+      toast('Foto movida a «' + NOMBRES_ALBUM[album] + '»');
+      const tile = $('#gridFotos').querySelector(`.foto[data-id="${CSS.escape(f.id)}"] .alb`);
+      if (tile) tile.textContent = CORTOS_ALBUM[album];
+      actualizarConteoFotos();
+      mostrarEnVisor();
+    } catch (err) {
+      toast(err.message);
+    }
+  });
+
   $('#visorOcultar').addEventListener('click', async () => {
     const f = fotos[visorIdx];
     const btn = $('#visorOcultar');

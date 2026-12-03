@@ -28,6 +28,11 @@ const TEXTOS_MAX_CAMBIOS = 300;
 const INTENTOS_MAX = 5;
 const INTENTOS_BLOQUEO_MS = 10 * 60 * 1000;
 const IMPORTAR_MAX = 1000;
+// Álbumes de la galería. Cada uno se muestra u oculta por separado en la
+// galería (config "AlbumVisible.<album>"); la TV muestra todos.
+export const ALBUMES = ['savethedate', 'preboda', 'boda'];
+export const ALBUM_SIN_FILA = 'savethedate';   // las fotos de antes de los álbumes
+export const ALBUM_INVITADOS = 'boda';         // lo que suben los invitados
 
 // ---------- Utilidades ----------
 
@@ -311,9 +316,13 @@ async function getModoIndex(env) {
   return MODOS_INDEX_VALIDOS.includes(v) ? v : 'invitacion';
 }
 
-async function getGaleriaVisible(env) {
-  const v = await leerConfig(env, 'GaleriaVisible');
-  return String(v == null ? 'true' : v).trim().toLowerCase() !== 'false';
+// Álbumes que se ven en la galería. Sin fila propia, un álbum sigue lo que
+// diga "GaleriaVisible" (el interruptor de antes, que valía para todo).
+async function albumesVisibles(env) {
+  const { results } = await env.DB.prepare("SELECT clave, valor FROM config WHERE clave LIKE 'AlbumVisible.%' OR clave = 'GaleriaVisible'").all();
+  const m = new Map(results.map(r => [r.clave, String(r.valor).trim().toLowerCase()]));
+  const general = m.has('GaleriaVisible') ? m.get('GaleriaVisible') !== 'false' : true;
+  return ALBUMES.filter(a => (m.has('AlbumVisible.' + a) ? m.get('AlbumVisible.' + a) !== 'false' : general));
 }
 
 // ---------- Importar invitados desde un CSV (admin) ----------
@@ -369,7 +378,10 @@ export async function manejarApi(request, env, url, responder) {
       return r(v.bloqueado ? { ok: false, bloqueado: true, error: 'Demasiados intentos: esperá 10 minutos' } : { ok: v.ok });
     }
     if (tipo === 'modoIndex') return r({ modo: await getModoIndex(env) });
-    if (tipo === 'galeriaVisible') return r({ visible: await getGaleriaVisible(env), subida: await getGaleriaSubida(env) });
+    if (tipo === 'galeriaVisible') {
+      const albumes = await albumesVisibles(env);
+      return r({ visible: albumes.length > 0, albumes, subida: await getGaleriaSubida(env) });
+    }
     if (tipo === 'buscarInvitado') return r(await buscarInvitado(env, p.get('q')));
     if (tipo === 'textos') return r(await getTextos(env));
     // La lista completa solo con la clave de admin.
@@ -395,9 +407,17 @@ export async function manejarApi(request, env, url, responder) {
       await guardarConfig(env, 'ModoIndex', modo).run();
       return { ok: true };
     },
+    // El de antes: muestra u oculta todos los álbumes juntos.
     setGaleriaVisible: async () => {
       const visible = params.visible !== false && params.visible !== 'false';
-      await guardarConfig(env, 'GaleriaVisible', String(visible)).run();
+      await env.DB.batch([guardarConfig(env, 'GaleriaVisible', String(visible))]
+        .concat(ALBUMES.map(a => guardarConfig(env, 'AlbumVisible.' + a, String(visible)))));
+      return { ok: true };
+    },
+    setAlbumVisible: async () => {
+      if (!ALBUMES.includes(params.album)) return { ok: false, error: 'Álbum inválido' };
+      const visible = params.visible !== false && params.visible !== 'false';
+      await guardarConfig(env, 'AlbumVisible.' + params.album, String(visible)).run();
       return { ok: true };
     },
     // Subir fotos y mensajes: false = modo álbum (después de la fiesta).

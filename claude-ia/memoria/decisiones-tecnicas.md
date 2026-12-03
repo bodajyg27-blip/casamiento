@@ -349,3 +349,9 @@ Se usa Swift/AVFoundation porque en la Mac no hay ffmpeg y los presets de `avcon
 **Decisión:** el .zip se arma en el admin, bajando cada archivo del Worker, y no en el Worker.
 
 **Por qué:** el plan gratis de Workers da 10 ms de CPU por pedido; calcular el CRC32 de cientos de MB no entra. En el navegador no hay ese límite; se parte en .zip de hasta 400 MB para no llenar la memoria. Sin compresión: fotos y videos ya vienen comprimidos.
+
+## Álbumes: tabla aparte y álbum por defecto (2026-12-03)
+
+**Decisión:** `fotos_album(id, album)` aparte de R2, y una foto sin fila = `savethedate`. La visibilidad de cada álbum se guarda en `config.AlbumVisible.<album>`; si falta, se usa `GaleriaVisible`.
+
+**Por qué:** no hubo que migrar las fotos existentes ni tocar sus metadatos en R2. El filtro `?albumes=` se aplica en el Worker antes de paginar, así la galería no baja fotos ocultas. La TV no filtra para que en la fiesta se vea todo lo que suben aunque Boda siga oculto en la galería.

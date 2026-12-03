@@ -19,6 +19,8 @@
 //   POST /uso                        → JSON { clave }: uso del plan gratis (solo admin)
 //   POST /carrusel/orden             → JSON { clave, orden: [nombres en el orden nuevo] } (solo admin)
 //   POST /fotos/todas, /mensajes/todos → JSON { clave }: lista completa con oculta/reportes (solo admin)
+//   GET  /fotos?albumes=a,b          → solo esos álbumes (la galería pide los visibles)
+//   POST /albumes                    → JSON { clave, ids: [...], album }: mover fotos de álbum (solo admin)
 //   POST /ocultar                    → JSON { clave, tipo: "foto"|"mensaje", ids: [...], oculta: bool } (solo admin)
 //   POST /reportar                   → JSON { tipo: "foto", id }: reporte de un invitado
 //   GET|POST /api                    → datos del sitio en D1 (invitados, canciones, regalo,
@@ -35,7 +37,7 @@
 // que url/directo/download ahora son la imagen o el video en sí, no el JSON
 // con base64 del proxy de Apps Script.
 
-import { manejarApi, claveValida as claveValidaD1, getGaleriaSubida } from './datos.js';
+import { manejarApi, claveValida as claveValidaD1, getGaleriaSubida, ALBUMES, ALBUM_SIN_FILA, ALBUM_INVITADOS } from './datos.js';
 import { estadoModeracion, reportar, ocultar, olvidarModeracion, tipoValido, REPORTES_PARA_OCULTAR } from './moderacion.js';
 
 const MAX_FOTO = 15 * 1024 * 1024;
@@ -201,6 +203,36 @@ function moderacion(env) {
   });
 }
 
+// Álbum de cada foto (tabla fotos_album). Si D1 falla, todas quedan en el
+// álbum por defecto: mejor eso que la galería caída.
+function albumes(env) {
+  return recordado('albumes', async () => {
+    try {
+      const { results } = await env.DB.prepare('SELECT id, album FROM fotos_album').all();
+      return new Map(results.map(r => [r.id, r.album]));
+    } catch (err) {
+      return new Map();
+    }
+  });
+}
+
+async function conAlbum(env, fotos) {
+  const mapa = await albumes(env);
+  return fotos.map(f => Object.assign({}, f, { album: mapa.get(f.id) || ALBUM_SIN_FILA }));
+}
+
+async function moverAlbum(request, env) {
+  const params = await leerJson(request);
+  if (!params) return json(request, { ok: false, error: 'Formato inválido' }, 400);
+  if (!ALBUMES.includes(params.album)) return json(request, { ok: false, error: 'Álbum inválido' }, 400);
+  const ids = Array.isArray(params.ids) ? params.ids : [];
+  if (!ids.length || ids.length > 500 || !ids.every(idValido)) return json(request, { ok: false, error: 'Ids inválidos' }, 400);
+  if (!(await claveValida(env, params.clave, request))) return json(request, { ok: false, error: 'No autorizado' }, 403);
+  await env.DB.batch(ids.map(id => env.DB.prepare('INSERT INTO fotos_album (id, album) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET album = excluded.album').bind(id, params.album)));
+  olvidar('albumes');
+  return json(request, { ok: true });
+}
+
 async function visibles(env, tipo, lista) {
   const mod = await moderacion(env);
   return lista.filter(item => !mod.ocultas.has(tipo + ':' + item.id));
@@ -230,7 +262,7 @@ async function listaAdmin(request, env, base, tipo) {
   const params = await leerJson(request);
   if (!params) return json(request, { ok: false, error: 'Formato inválido' }, 400);
   if (!(await claveValida(env, params.clave, request))) return json(request, { ok: false, error: 'No autorizado' }, 403);
-  const lista = tipo === 'foto' ? await listaFotos(env, base) : await listaMensajes(env, base);
+  const lista = tipo === 'foto' ? await conAlbum(env, await listaFotos(env, base)) : await listaMensajes(env, base);
   return json(request, { ok: true, reportesParaOcultar: REPORTES_PARA_OCULTAR, items: await conModeracion(env, tipo, lista) });
 }
 
@@ -308,13 +340,18 @@ function subidaAbierta(env) {
 }
 
 async function subirFoto(request, env) {
-  if (!(await subidaAbierta(env))) return json(request, { success: false, cerrada: true, error: 'La galería ya no recibe fotos' }, 403);
   let form;
   try {
     form = await request.formData();
   } catch (err) {
     return json(request, { success: false, error: 'Formato inválido' }, 400);
   }
+  // Desde el admin (con clave) se elige el álbum y se puede subir aunque la
+  // galería esté cerrada; los invitados suben siempre a "boda".
+  const esAdmin = !!form.get('clave') && await claveValida(env, form.get('clave'), request);
+  if (form.get('clave') && !esAdmin) return json(request, { success: false, error: 'No autorizado' }, 403);
+  if (!esAdmin && !(await subidaAbierta(env))) return json(request, { success: false, cerrada: true, error: 'La galería ya no recibe fotos' }, 403);
+  const album = esAdmin && ALBUMES.includes(form.get('album')) ? form.get('album') : ALBUM_INVITADOS;
   const foto = form.get('foto');
   if (!foto || typeof foto === 'string') return json(request, { success: false, error: 'Falta la foto' }, 400);
   const ext = extensionDe(foto.type);
@@ -349,6 +386,9 @@ async function subirFoto(request, env) {
     )
   });
   if (conHash) await env.FOTOS.put('huellas/' + hash, id);
+  await env.DB.prepare('INSERT OR REPLACE INTO fotos_album (id, album) VALUES (?, ?)').bind(id, album).run();
+  olvidar('albumes');
+  if (esAdmin) olvidar('fotos');
   // A propósito NO se olvida el listado acá (mismo criterio que addFoto()
   // en Apps Script): quien subió ve su foto al instante desde su navegador.
   return json(request, { success: true, id });
@@ -579,7 +619,9 @@ async function borrar(request, env) {
     const hash = meta && meta.customMetadata && meta.customMetadata.hash;
     await env.FOTOS.delete(['fotos/' + params.id, 'miniaturas/' + params.id].concat(hash ? ['huellas/' + hash] : []));
     await olvidarModeracion(env, 'foto', params.id);
+    await env.DB.prepare('DELETE FROM fotos_album WHERE id = ?').bind(params.id).run();
     olvidar('fotos');
+    olvidar('albumes');
     olvidar('moderacion');
   } else if (params.tipo === 'carrusel') {
     await env.FOTOS.delete('carrusel/' + params.id);
@@ -614,7 +656,12 @@ export default {
 
       if (request.method === 'GET' || request.method === 'HEAD') {
         if (ruta === '/fotos') {
-          const fotos = await visibles(env, 'foto', await listaFotos(env, base));
+          let fotos = await conAlbum(env, await visibles(env, 'foto', await listaFotos(env, base)));
+          // La galería pide solo los álbumes visibles; la TV, todos.
+          if (url.searchParams.has('albumes')) {
+            const pedidos = url.searchParams.get('albumes').split(',').filter(a => ALBUMES.includes(a));
+            fotos = fotos.filter(f => pedidos.includes(f.album));
+          }
           if (!url.searchParams.has('pagina')) return json(request, fotos);
           const porPagina = Math.min(Math.max(parseInt(url.searchParams.get('porPagina') || '24', 10) || 24, 1), 200);
           const pagina = Math.max(parseInt(url.searchParams.get('pagina'), 10) || 0, 0);
@@ -648,6 +695,7 @@ export default {
         if (ruta === '/fotos/todas') return await listaAdmin(request, env, base, 'foto');
         if (ruta === '/mensajes/todos') return await listaAdmin(request, env, base, 'mensaje');
         if (ruta === '/ocultar') return await ocultarItems(request, env);
+        if (ruta === '/albumes') return await moverAlbum(request, env);
         if (ruta === '/reportar') return await reportarItem(request, env, base);
       }
 
