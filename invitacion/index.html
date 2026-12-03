@@ -1593,7 +1593,10 @@
   }
 
   // Opciones de menú (las mismas que Convite). Se guardan en «restricciones».
+  // «Infantil» solo se ofrece a los menores.
   const MENUS = ['Menú estándar', 'Sin TACC', 'Vegetariano', 'Vegano', 'Infantil'];
+  const INFANTIL = 'Infantil';
+  const menusPara = p => MENUS.filter(m => m !== INFANTIL || p.menor);
   // Quien confirma va primero; después el resto de su grupo familiar.
   let personasRsvp = [];
 
@@ -1608,7 +1611,8 @@
       tipoInvitacion = guest.tipo === 'Familiar' ? 'Familiar' : 'Invitado';
       pintarRegalo();
     }
-    personasRsvp = [{ nombre, yo: true, confirmado: !!(guest && guest.confirmado), va: true, menu: MENUS[0], detalle: '' }];
+    const menor = !!(guest && guest.menor);   // un menor sin mayores en su grupo confirma solo
+    personasRsvp = [{ nombre, yo: true, menor, confirmado: !!(guest && guest.confirmado), va: true, menu: menor ? INFANTIL : MENUS[0], detalle: '' }];
     pintarPersonasRsvp();
     document.getElementById('restrictionPanel').style.display = 'block';
     cargarFamilia(nombre);
@@ -1623,7 +1627,7 @@
       if (selectedGuestName !== nombre || !d || !Array.isArray(d.familia) || !d.familia.length) return;
       personasRsvp = personasRsvp.slice(0, 1).concat(d.familia.map(f => ({
         nombre: f.nombre, menor: f.menor, confirmado: f.confirmado, va: true,
-        menu: f.confirmado ? (f.menu || '') : f.menor ? 'Infantil' : MENUS[0], detalle: ''
+        menu: f.confirmado ? (f.menu || '') : f.menor ? INFANTIL : MENUS[0], detalle: ''
       })));
       pintarPersonasRsvp();
     } catch (err) {
@@ -1646,7 +1650,7 @@
         </div>
         ${fijo ? `<div class="rsvp-hecho">✓ ${escHtml(msg('msg.familiar_confirmado'))}${p.menu ? ' · ' + escHtml(p.menu) : ''}</div>` : `
         ${p.yo && p.confirmado ? `<div class="rsvp-hecho">${escHtml(msg('msg.ya_confirmado_linea'))}</div>` : ''}
-        <div class="menu-chips">${MENUS.map(m => `<button type="button" class="${m === p.menu ? 'on' : ''}" data-menu="${escHtml(m)}">${escHtml(m)}</button>`).join('')}</div>
+        <div class="menu-chips">${menusPara(p).map(m => `<button type="button" class="${m === p.menu ? 'on' : ''}" data-menu="${escHtml(m)}">${escHtml(m)}</button>`).join('')}</div>
         <details class="rsvp-nota" data-i="${i}"${p.detalle || abiertas.has(String(i)) ? ' open' : ''}><summary>${escHtml(msg('msg.aclaraciones'))}</summary>
           <input type="text" maxlength="200" data-detalle placeholder="${escHtml(msg('msg.ph_aclaracion'))}" value="${escHtml(p.detalle)}"></details>`}
       </div>`;

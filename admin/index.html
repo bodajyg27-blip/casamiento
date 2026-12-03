@@ -1463,7 +1463,9 @@
   function pintarFormInvitado() {
     $('#iConf').classList.toggle('on', formConf);
     $$('#iTipo button').forEach(b => b.classList.toggle('on', b.dataset.v === formTipo));
-    const opciones = RESTRICCIONES.concat(formRestr.filter(r => !RESTRICCIONES.includes(r)));
+    // «Infantil» solo para menores (o si ya lo tiene elegido, para poder quitarlo).
+    const opciones = RESTRICCIONES.filter(r => r !== 'Infantil' || (editando && editando.menor) || formRestr.includes(r))
+      .concat(formRestr.filter(r => !RESTRICCIONES.includes(r)));
     $('#iRestr').innerHTML = opciones.map(r => `<button class="chip ${formRestr.includes(r) ? 'on' : ''}" data-r="${esc(r)}">${esc(r)}</button>`).join('');
   }
 

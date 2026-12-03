@@ -135,7 +135,7 @@ async function buscarInvitado(env, q) {
      FROM invitados i WHERE instr(i.nombre_norm, ?) > 0 ORDER BY i.id LIMIT ?`
   ).bind(consulta, BUSQUEDA_MAX_RESULTADOS).all();
   // porFamilia: es menor y en su grupo hay mayores que confirman por él.
-  return results.map(g => ({ nombre: g.nombre, confirmado: g.confirmado === 1, tipo: g.tipo, porFamilia: g.menor === 1 && g.mayores > 0 }));
+  return results.map(g => ({ nombre: g.nombre, confirmado: g.confirmado === 1, tipo: g.tipo, menor: g.menor === 1, porFamilia: g.menor === 1 && g.mayores > 0 }));
 }
 
 // Los menores de un grupo con mayores no se confirman solos: los confirma
