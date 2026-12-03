@@ -378,7 +378,7 @@ Varias imágenes provistas por el usuario venían con fondos que no eran transpa
 - **Pase (`pase/?c=<codigo>`):** QR a esa misma dirección y lista de los confirmados del grupo. Textos editables en Tarjeta → Pase (incluido el mensaje de WhatsApp, `pase.whatsapp`, con {grupo} y {link}).
 - **Rol puerta:** clave propia de 4 números (Sistema → Clave de la puerta; distinta de la del panel y sin acceso al panel). En `puerta/` se entra con esa clave: contador de ingresos y búsqueda por nombre. Con la clave guardada en el navegador, al escanear un QR con la cámara el pase muestra «Ingresa» / «Deshacer» por persona y «Marcar ingreso de todos».
 
-## Confirmación por familia con menú por persona (2026-12-03) — listo en local
+## Confirmación por familia con menú por persona (2026-12-03) — publicado
 - La confirmación muestra **una tarjeta por persona**: quien confirma y, si es mayor de un grupo, **todo el resto del grupo** (mayores y menores). Cada uno elige su menú con un toque; los menores vienen con «Infantil»; cada familiar tiene «Viene / No viene» y un «+ Alergias o aclaraciones» opcional. El botón dice «Confirmar a los N».
 - Los que ya confirmaron aparecen como «✓ Ya confirmó · <menú>» y no se tocan.
 - Menú (como Convite): Menú estándar, Sin TACC, Vegetariano, Vegano, Infantil. Reemplaza Celiaquía/Diabetes/Intolerancia/Otros.
