@@ -100,3 +100,8 @@ Si alguien los abre esperando ver el estado actual del proyecto, va a ver algo d
 **Síntoma:** "Se copiaron 60, pero después falló: Error de servicio: Drive". Es el error genérico y pasajero de `DriveApp` ("Service error: Drive"); pasa más al crear muchos archivos seguidos.
 **Fix:** `conReintentos()` (3 intentos, pausa creciente) alrededor de todo lo que toca Drive (carpeta raíz, subcarpetas, listado de ids, `createFile`); un archivo que no se pudo guardar cuenta como fallido y la sincronización sigue; 100 ms de pausa entre archivos. El admin además reintenta solo hasta 3 veces (4 s entre intentos) si el script devuelve error, porque sincronizar se puede repetir sin riesgo. Probado con un simulador en Node. Requiere publicar el `.gs` nuevo.
 **Pendiente a futuro (no hecho):** cada llamada vuelve a listar toda la carpeta de Drive para saber qué falta; con cientos de fotos eso come buena parte de los 20 s de cada tanda. Si se vuelve lento, guardar los ids ya copiados en CacheService.
+
+## Pase se quedaba en «Cargando…» en producción (2026-12-03) — resuelto
+- **Causa:** `pase/index.html` cargaba `../recursos-impresion/qrcode.min.js`, pero `recursos-impresion/` está en `.gitignore` → 404 en GitHub Pages → `qrcode` indefinido → `pintarQr()` tiraba error antes del `try` y el pase nunca salía de «Cargando…». En local andaba porque el archivo existe.
+- **Fix:** copia en `pase/qrcode.min.js` (versionada) y `pintarQr()` no hace nada si la librería no cargó.
+- **Lección:** nada publicado puede depender de `recursos-impresion/`.

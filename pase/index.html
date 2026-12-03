@@ -104,7 +104,7 @@ Julieta &amp; Gabriel</div>
   </div>
   <div class="toast" id="toast"></div>
 
-<script src="../recursos-impresion/qrcode.min.js"></script>
+<script src="qrcode.min.js"></script>
 <script>
   // Pase de ingreso de un grupo familiar: /pase/?c=<código>.
   // - Muestra el QR (que lleva a esta misma dirección) y a los confirmados.
@@ -159,6 +159,8 @@ Julieta &amp; Gabriel</div>
   }
 
   function pintarQr() {
+    // Si la librería del QR no cargó, el pase se muestra igual (sin QR).
+    if (typeof qrcode !== 'function') return;
     const qr = qrcode(0, 'M');
     qr.addData(location.origin + location.pathname + '?c=' + encodeURIComponent(codigo || 'ejemplo'));
     qr.make();
