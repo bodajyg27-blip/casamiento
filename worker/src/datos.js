@@ -83,7 +83,8 @@ function igualesSinFiltrar(a, b) {
 }
 
 // Devuelve { ok, bloqueado }. Cuenta los fallos por IP.
-export async function verificarClave(env, clave, ip) {
+// rol 'puerta': vale la clave de la puerta (ClavePuertaHash) o la del admin.
+export async function verificarClave(env, clave, ip, rol) {
   clave = String(clave || '').trim();
   ip = ip || 'desconocida';
   const ahora = Date.now();
@@ -91,8 +92,13 @@ export async function verificarClave(env, clave, ip) {
   if (intento && intento.hasta > ahora) return { ok: false, bloqueado: true };
   if (!clave) return { ok: false, bloqueado: false };
 
-  const guardada = await leerConfig(env, 'ClaveHash');
-  const ok = !!guardada && igualesSinFiltrar(await hashClave(env, clave), guardada);
+  const hash = await hashClave(env, clave);
+  const claves = rol === 'puerta' ? ['ClaveHash', 'ClavePuertaHash'] : ['ClaveHash'];
+  let ok = false;
+  for (const k of claves) {
+    const guardada = await leerConfig(env, k);
+    if (guardada && igualesSinFiltrar(hash, guardada)) ok = true;
+  }
 
   if (ok) {
     if (intento) await env.DB.prepare('DELETE FROM intentos WHERE ip = ?').bind(ip).run();
@@ -124,14 +130,25 @@ async function buscarInvitado(env, q) {
   const consulta = normalizarTexto(q);
   if (consulta.length < BUSQUEDA_MIN_LETRAS) return [];
   const { results } = await env.DB.prepare(
-    'SELECT nombre, confirmado, tipo FROM invitados WHERE instr(nombre_norm, ?) > 0 ORDER BY id LIMIT ?'
+    `SELECT i.nombre, i.confirmado, i.tipo, i.menor,
+       (SELECT COUNT(*) FROM invitados m WHERE i.grupo_id IS NOT NULL AND m.grupo_id = i.grupo_id AND m.menor = 0) AS mayores
+     FROM invitados i WHERE instr(i.nombre_norm, ?) > 0 ORDER BY i.id LIMIT ?`
   ).bind(consulta, BUSQUEDA_MAX_RESULTADOS).all();
-  return results.map(g => ({ nombre: g.nombre, confirmado: g.confirmado === 1, tipo: g.tipo }));
+  // porFamilia: es menor y en su grupo hay mayores que confirman por él.
+  return results.map(g => ({ nombre: g.nombre, confirmado: g.confirmado === 1, tipo: g.tipo, porFamilia: g.menor === 1 && g.mayores > 0 }));
 }
 
+// Los menores de un grupo con mayores no se confirman solos: los confirma
+// un mayor de su grupo (params.menores, con sus nombres).
 async function confirmarInvitado(env, params) {
   const nombre = normalizarTexto(params.nombre);
   if (!nombre) return { success: false };
+  const quien = await env.DB.prepare('SELECT id, grupo_id, menor FROM invitados WHERE nombre_norm = ?').bind(nombre).first();
+  if (!quien) return { success: false };
+  if (quien.menor === 1 && quien.grupo_id != null) {
+    const mayores = await env.DB.prepare('SELECT COUNT(*) AS n FROM invitados WHERE grupo_id = ? AND menor = 0').bind(quien.grupo_id).first();
+    if (mayores.n > 0) return { success: false, porFamilia: true };
+  }
   const restricciones = Array.isArray(params.restricciones) ? params.restricciones.map(String).join(', ').slice(0, 300) : '';
   const detalle = String(params.detalle || '').slice(0, 500);
   // Un solo UPDATE: no hace falta candado. "Pagado" pasa de AUN NO
@@ -141,7 +158,28 @@ async function confirmarInvitado(env, params) {
        pago = CASE WHEN pago = '' OR pago = ? THEN 'NO' ELSE pago END
      WHERE nombre_norm = ?`
   ).bind(new Date().toISOString(), restricciones, detalle, PAGO_POR_DEFECTO, nombre).run();
-  return { success: r.meta.changes > 0 };
+  let menores = 0;
+  const pedidos = Array.isArray(params.menores) ? params.menores.map(normalizarTexto).filter(Boolean).slice(0, 30) : [];
+  if (r.meta.changes > 0 && quien.menor === 0 && quien.grupo_id != null && pedidos.length) {
+    // Solo menores de SU grupo y que todavía no confirmaron (confirmar no se deshace).
+    const ahora = new Date().toISOString();
+    const res = await env.DB.batch(pedidos.map(n => env.DB.prepare(
+      `UPDATE invitados SET confirmado = 1, fecha_confirmacion = ?,
+         pago = CASE WHEN pago = '' OR pago = ? THEN 'NO' ELSE pago END
+       WHERE nombre_norm = ? AND grupo_id = ? AND menor = 1 AND confirmado = 0`
+    ).bind(ahora, PAGO_POR_DEFECTO, n, quien.grupo_id)));
+    menores = res.reduce((t, x) => t + x.meta.changes, 0);
+  }
+  return { success: r.meta.changes > 0, menores };
+}
+
+// Los menores del grupo de un mayor (para confirmar por ellos).
+async function menoresDe(env, nombre) {
+  const quien = await env.DB.prepare('SELECT grupo_id, menor FROM invitados WHERE nombre_norm = ?').bind(normalizarTexto(nombre)).first();
+  if (!quien || quien.menor === 1 || quien.grupo_id == null) return { menores: [] };
+  const { results } = await env.DB.prepare('SELECT nombre, confirmado FROM invitados WHERE grupo_id = ? AND menor = 1 ORDER BY nombre')
+    .bind(quien.grupo_id).all();
+  return { menores: results.map(m => ({ nombre: m.nombre, confirmado: m.confirmado === 1 })) };
 }
 
 async function adminListarInvitados(env) {
@@ -155,7 +193,9 @@ async function adminListarInvitados(env) {
     detalle: g.detalle,
     pago: g.pago,
     capitan: g.capitan === 1,
-    tipo: g.tipo
+    tipo: g.tipo,
+    grupo: g.grupo_id,
+    menor: g.menor === 1
   }));
   return { ok: true, invitados, capitanDisponible: true };
 }
@@ -225,7 +265,10 @@ async function adminBorrarInvitado(env, params) {
   if (!params.nombreOriginal) return { ok: false, error: 'Falta el nombre' };
   const id = await idDeInvitado(env, params.fila, params.nombreOriginal);
   if (!id) return { ok: false, error: 'No se encontró ese invitado: la lista cambió, recargá' };
-  await env.DB.prepare('DELETE FROM invitados WHERE id = ?').bind(id).run();
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM invitados WHERE id = ?').bind(id),
+    env.DB.prepare('DELETE FROM ingresos WHERE invitado_id = ?').bind(id)
+  ]);
   return { ok: true };
 }
 
@@ -370,6 +413,132 @@ export async function getGaleriaSubida(env) {
   return String(v == null ? 'true' : v).trim().toLowerCase() !== 'false';
 }
 
+// ---------- Grupos familiares y pases de ingreso ----------
+// Un pase por grupo: /pase/?c=<codigo>. Muestra solo a los confirmados.
+
+const GRUPO_MAX_MIEMBROS = 30;
+
+function nuevoCodigo() {
+  const letras = 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const b = crypto.getRandomValues(new Uint8Array(12));
+  return [...b].map(x => letras[x % letras.length]).join('');
+}
+
+async function getPase(env, codigo) {
+  codigo = String(codigo || '').trim();
+  if (!/^[A-Za-z0-9]{8,20}$/.test(codigo)) return { ok: false, error: 'Pase inválido' };
+  const grupo = await env.DB.prepare('SELECT id, nombre FROM grupos WHERE codigo = ?').bind(codigo).first();
+  if (!grupo) return { ok: false, error: 'Pase inválido' };
+  const { results } = await env.DB.prepare('SELECT nombre, menor FROM invitados WHERE grupo_id = ? AND confirmado = 1 ORDER BY menor, nombre')
+    .bind(grupo.id).all();
+  return { ok: true, grupo: grupo.nombre, personas: results.map(p => ({ nombre: p.nombre, menor: p.menor === 1 })) };
+}
+
+async function adminListarGrupos(env) {
+  const { results } = await env.DB.prepare('SELECT id, nombre, codigo FROM grupos ORDER BY nombre').all();
+  return { ok: true, grupos: results };
+}
+
+// { id (vacío = nuevo), nombre, miembros: [{ fila, menor }] }. Los que
+// estaban en el grupo y ya no vienen quedan sin grupo.
+async function adminGuardarGrupo(env, params) {
+  const nombre = String(params.nombre || '').trim().slice(0, 60);
+  if (!nombre) return { ok: false, error: 'Falta el nombre del grupo' };
+  const miembros = Array.isArray(params.miembros) ? params.miembros : [];
+  if (miembros.length > GRUPO_MAX_MIEMBROS) return { ok: false, error: 'Son demasiadas personas para un grupo' };
+  const ids = miembros.map(m => Number(m && m.fila)).filter(Number.isInteger);
+  if (!ids.length) return { ok: false, error: 'El grupo no tiene a nadie' };
+
+  let id = Number(params.id) || null;
+  let codigo;
+  if (id) {
+    const g = await env.DB.prepare('SELECT codigo FROM grupos WHERE id = ?').bind(id).first();
+    if (!g) return { ok: false, error: 'Ese grupo ya no existe: recargá' };
+    codigo = g.codigo;
+    await env.DB.prepare('UPDATE grupos SET nombre = ? WHERE id = ?').bind(nombre, id).run();
+  } else {
+    codigo = nuevoCodigo();
+    const r = await env.DB.prepare('INSERT INTO grupos (nombre, codigo) VALUES (?, ?)').bind(nombre, codigo).run();
+    id = r.meta.last_row_id;
+  }
+  const sentencias = [env.DB.prepare('UPDATE invitados SET grupo_id = NULL WHERE grupo_id = ?').bind(id)];
+  miembros.forEach(m => {
+    const fila = Number(m && m.fila);
+    if (Number.isInteger(fila)) sentencias.push(env.DB.prepare('UPDATE invitados SET grupo_id = ?, menor = ? WHERE id = ?').bind(id, m.menor === true ? 1 : 0, fila));
+  });
+  await env.DB.batch(sentencias);
+  // Si alguien venía de otro grupo, ese grupo pudo quedar vacío: se borra.
+  await env.DB.prepare('DELETE FROM grupos WHERE id NOT IN (SELECT DISTINCT grupo_id FROM invitados WHERE grupo_id IS NOT NULL)').run();
+  return { ok: true, id, codigo };
+}
+
+async function adminBorrarGrupo(env, params) {
+  const id = Number(params.id);
+  if (!Number.isInteger(id)) return { ok: false, error: 'Falta el grupo' };
+  await env.DB.batch([
+    env.DB.prepare('UPDATE invitados SET grupo_id = NULL WHERE grupo_id = ?').bind(id),
+    env.DB.prepare('DELETE FROM grupos WHERE id = ?').bind(id)
+  ]);
+  return { ok: true };
+}
+
+// Si un pase se reenvió a quien no debía: el link viejo deja de andar.
+async function adminNuevoCodigoGrupo(env, params) {
+  const id = Number(params.id);
+  const codigo = nuevoCodigo();
+  const r = await env.DB.prepare('UPDATE grupos SET codigo = ? WHERE id = ?').bind(codigo, id).run();
+  return r.meta.changes ? { ok: true, codigo } : { ok: false, error: 'Ese grupo ya no existe: recargá' };
+}
+
+async function adminCambiarClavePuerta(env, params) {
+  const nueva = String(params.nueva || '').trim();
+  if (!/^\d{4}$/.test(nueva)) return { ok: false, error: 'La clave tiene que tener 4 números' };
+  const hash = await hashClave(env, nueva);
+  const admin = await leerConfig(env, 'ClaveHash');
+  if (admin && igualesSinFiltrar(hash, admin)) return { ok: false, error: 'Tiene que ser distinta de la clave del panel' };
+  await guardarConfig(env, 'ClavePuertaHash', hash).run();
+  return { ok: true };
+}
+
+async function adminEstadoPuerta(env) {
+  return { ok: true, tieneClave: !!(await leerConfig(env, 'ClavePuertaHash')) };
+}
+
+async function puertaPase(env, params) {
+  const codigo = String(params.c || '').trim();
+  const grupo = await env.DB.prepare('SELECT id, nombre FROM grupos WHERE codigo = ?').bind(codigo).first();
+  if (!grupo) return { ok: false, error: 'Pase inválido' };
+  const { results } = await env.DB.prepare(
+    `SELECT i.id, i.nombre, i.menor, g.fecha AS ingreso FROM invitados i LEFT JOIN ingresos g ON g.invitado_id = i.id
+     WHERE i.grupo_id = ? AND i.confirmado = 1 ORDER BY i.menor, i.nombre`
+  ).bind(grupo.id).all();
+  return { ok: true, grupo: grupo.nombre, personas: results.map(p => ({ id: p.id, nombre: p.nombre, menor: p.menor === 1, ingreso: p.ingreso || null })) };
+}
+
+// { ids, ingreso: true | false }. Solo confirmados.
+async function puertaIngreso(env, params) {
+  const ids = (Array.isArray(params.ids) ? params.ids : []).map(Number).filter(Number.isInteger).slice(0, GRUPO_MAX_MIEMBROS);
+  if (!ids.length) return { ok: false, error: 'No hay a quién marcar' };
+  const ahora = new Date().toISOString();
+  await env.DB.batch(ids.map(id => params.ingreso === false
+    ? env.DB.prepare('DELETE FROM ingresos WHERE invitado_id = ?').bind(id)
+    : env.DB.prepare('INSERT OR IGNORE INTO ingresos (invitado_id, fecha) SELECT id, ? FROM invitados WHERE id = ? AND confirmado = 1').bind(ahora, id)));
+  return { ok: true, fecha: ahora };
+}
+
+// Todos los confirmados, para buscar por nombre en la puerta.
+async function puertaResumen(env) {
+  const { results } = await env.DB.prepare(
+    `SELECT i.id, i.nombre, i.menor, gr.nombre AS grupo, gr.codigo, g.fecha AS ingreso
+     FROM invitados i LEFT JOIN ingresos g ON g.invitado_id = i.id LEFT JOIN grupos gr ON gr.id = i.grupo_id
+     WHERE i.confirmado = 1 ORDER BY i.nombre`
+  ).all();
+  return {
+    ok: true,
+    personas: results.map(p => ({ id: p.id, nombre: p.nombre, menor: p.menor === 1, grupo: p.grupo || null, codigo: p.codigo || null, ingreso: p.ingreso || null }))
+  };
+}
+
 // ---------- Router de /api ----------
 
 export async function manejarApi(request, env, url, responder) {
@@ -391,6 +560,8 @@ export async function manejarApi(request, env, url, responder) {
     }
     if (tipo === 'buscarInvitado') return r(await buscarInvitado(env, p.get('q')));
     if (tipo === 'textos') return r(await getTextos(env));
+    if (tipo === 'menoresDe') return r(await menoresDe(env, p.get('nombre')));
+    if (tipo === 'pase') return r(await getPase(env, p.get('c')));
     // La lista completa solo con la clave de admin.
     if (!(await claveValida(env, p.get('clave'), ip))) return r([]);
     return r(await listaPublica(env));
@@ -441,8 +612,27 @@ export async function manejarApi(request, env, url, responder) {
     adminGuardarRegalo: () => adminGuardarRegalo(env, params),
     adminGuardarTextos: () => adminGuardarTextos(env, params),
     adminListarCanciones: () => adminListarCanciones(env),
+    adminListarGrupos: () => adminListarGrupos(env),
+    adminGuardarGrupo: () => adminGuardarGrupo(env, params),
+    adminBorrarGrupo: () => adminBorrarGrupo(env, params),
+    adminNuevoCodigoGrupo: () => adminNuevoCodigoGrupo(env, params),
+    adminCambiarClavePuerta: () => adminCambiarClavePuerta(env, params),
+    adminEstadoPuerta: () => adminEstadoPuerta(env),
     adminBorrarCanciones: () => adminBorrarCanciones(env, params),
   };
+  // Rol «puerta» (el día de la boda): ver pases y marcar quién entró.
+  const PUERTA = {
+    puertaVerificar: async () => ({ ok: true }),
+    puertaPase: () => puertaPase(env, params),
+    puertaIngreso: () => puertaIngreso(env, params),
+    puertaResumen: () => puertaResumen(env),
+  };
+  if (Object.prototype.hasOwnProperty.call(PUERTA, params.tipo)) {
+    const v = await verificarClave(env, params.clave, ip, 'puerta');
+    if (!v.ok) return noAutorizado(r, v);
+    return r(await PUERTA[params.tipo]());
+  }
+
   if (Object.prototype.hasOwnProperty.call(ADMIN, params.tipo)) {
     const v = await verificarClave(env, params.clave, ip);
     if (!v.ok) return noAutorizado(r, v);

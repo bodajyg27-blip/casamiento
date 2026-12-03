@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Pase de ingreso — Julieta & Gabriel</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600;700&family=Special+Elite&display=swap');
+  @font-face {
+    font-family: 'Edwardian Script ITC';
+    src: url('../fonts/Edwardian.ttf') format('truetype');
+    font-display: swap;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    min-height: 100vh; min-height: 100svh;
+    background: #676d64 url('../img/fondohorizontal.webp') center / cover fixed;
+    font-family: 'Cormorant Garamond', serif;
+    color: #48472e;
+    display: flex; align-items: center; justify-content: center;
+    padding: 28px 16px;
+  }
+  .pase {
+    width: 100%; max-width: 400px;
+    background: #f6f5e6;
+    border-radius: 6px;
+    box-shadow: 0 14px 40px rgba(0,0,0,.35);
+    text-align: center;
+    position: relative;
+    overflow: hidden;
+  }
+  .pase-cab { padding: 30px 24px 18px; }
+  .novios { font-family: 'Edwardian Script ITC', cursive; font-size: 54px; line-height: 1; color: #4b5320; }
+  .titulo { font-family: 'Special Elite', 'Courier New', monospace; font-size: 15px; letter-spacing: 4px; text-transform: uppercase; color: #7d7a3f; margin-top: 12px; }
+  .grupo { font-size: 26px; font-weight: 600; color: #4b5320; margin-top: 10px; }
+  .fecha { font-size: 18px; margin-top: 4px; }
+  /* Corte de entrada: semicírculos a los costados y línea punteada. */
+  .corte { position: relative; height: 22px; }
+  .corte::before, .corte::after { content: ''; position: absolute; top: 0; width: 22px; height: 22px; border-radius: 50%; background: #5d6359; }
+  .corte::before { left: -11px; }
+  .corte::after { right: -11px; }
+  .corte span { position: absolute; left: 18px; right: 18px; top: 10px; border-top: 2px dashed #d6d4b0; }
+  .qr { padding: 14px 24px 6px; }
+  .qr svg { width: 210px; height: 210px; display: block; margin: 0 auto; }
+  .lista { padding: 10px 26px 26px; text-align: left; }
+  .lista-titulo { font-family: 'Special Elite', 'Courier New', monospace; font-size: 13px; letter-spacing: 3px; text-transform: uppercase; color: #7d7a3f; text-align: center; margin-bottom: 10px; }
+  .persona { display: flex; align-items: center; gap: 10px; padding: 9px 2px; border-top: 1px solid #e4e2c2; font-size: 20px; }
+  .persona:first-of-type { border-top: none; }
+  .persona .nom { flex: 1; min-width: 0; }
+  .persona .menor { font-size: 14px; color: #7d7a3f; margin-left: 6px; }
+  .tilde { width: 24px; height: 24px; border-radius: 50%; background: #4b5320; color: #f6f5e6; display: flex; align-items: center; justify-content: center; font-size: 14px; flex: none; }
+  .nota { font-size: 16px; color: #7d7a3f; padding: 0 24px 26px; }
+  .mensaje { padding: 10px 26px 30px; font-size: 19px; }
+  .oculto { display: none !important; }
+
+  /* ----- Modo puerta (el que escanea tiene la clave de la puerta) ----- */
+  .puerta-barra { background: #4b5320; color: #f6f5e6; font-family: 'Special Elite', monospace; font-size: 13px; letter-spacing: 2px; padding: 8px 12px; display: flex; justify-content: space-between; align-items: center; }
+  .puerta-barra a { color: #f6f5e6; }
+  .persona .ingreso { font-size: 14px; color: #8a3b2a; display: block; }
+  .btn-ing { border: 1px solid #4b5320; background: #4b5320; color: #f6f5e6; border-radius: 20px; padding: 6px 12px; font-family: inherit; font-size: 15px; font-weight: 600; cursor: pointer; flex: none; }
+  .btn-ing.hecho { background: transparent; color: #4b5320; }
+  .btn-todos { display: block; width: 100%; margin-top: 14px; padding: 12px; border: none; border-radius: 4px; background: #4b5320; color: #f6f5e6; font-family: inherit; font-size: 19px; font-weight: 600; cursor: pointer; }
+  .btn-todos:disabled, .btn-ing:disabled { opacity: .5; cursor: default; }
+  .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: #2f3318; color: #f6f5e6; padding: 10px 18px; border-radius: 20px; font-size: 17px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  .toast.ver { opacity: 1; }
+  @media print {
+    body { background: #fff; padding: 0; }
+    .pase { box-shadow: none; border: 1px solid #ccc; }
+    .corte::before, .corte::after { background: #fff; }
+  }
+</style>
+</head>
+<body>
+  <div class="pase" id="pase">
+    <div class="puerta-barra oculto" id="puertaBarra"><span>MODO PUERTA</span><a href="../puerta/">Volver</a></div>
+    <div class="pase-cab">
+      <div class="novios" data-t="pase.novios" data-tl="Nombres">Julieta &amp; Gabriel</div>
+      <div class="titulo" data-t="pase.titulo" data-tl="Título">Pase de ingreso</div>
+      <div class="grupo" id="grupo">&nbsp;</div>
+      <div class="fecha" data-t="pase.fecha" data-tl="Fecha y hora">Sábado 23 de octubre de 2027 · 19 h</div>
+    </div>
+    <div class="corte"><span></span></div>
+
+    <div id="cuerpo" class="oculto">
+      <div class="qr" id="qr"></div>
+      <div class="lista">
+        <div class="lista-titulo" data-t="pase.lista" data-tl="Título de la lista">Pueden ingresar</div>
+        <div id="personas"></div>
+        <button class="btn-todos oculto" id="btnTodos">Marcar ingreso de todos</button>
+      </div>
+      <div class="nota" data-t="pase.nota" data-tl="Nota al pie">Mostrá este pase en la entrada. ¡Te esperamos!</div>
+    </div>
+
+    <div class="mensaje" id="cargando">Cargando…</div>
+    <div class="mensaje oculto" id="vacio" data-t="pase.vacio" data-tl="Si todavía nadie del grupo confirmó">Todavía nadie de este grupo confirmó su asistencia. Cuando confirmen, este pase se completa solo.</div>
+    <div class="mensaje oculto" id="invalido" data-t="pase.invalido" data-tl="Si el pase no existe">Este pase no es válido. Pedile a los novios que te lo vuelvan a enviar.</div>
+    <div class="oculto" data-t="pase.whatsapp" data-tl="Mensaje de WhatsApp al enviar el pase ({grupo} y {link} se reemplazan)">¡Hola! Este es el pase de ingreso de {grupo} para nuestro casamiento 💍
+Mostralo en la entrada (el QR):
+{link}
+
+Julieta &amp; Gabriel</div>
+    <div class="mensaje oculto" id="errorRed" data-t="pase.error" data-tl="Si no hay conexión">No pudimos cargar el pase. Revisá la conexión y volvé a abrirlo.</div>
+  </div>
+  <div class="toast" id="toast"></div>
+
+<script src="../recursos-impresion/qrcode.min.js"></script>
+<script>
+  // Pase de ingreso de un grupo familiar: /pase/?c=<código>.
+  // - Muestra el QR (que lleva a esta misma dirección) y a los confirmados.
+  // - Si quien lo abre tiene la clave de la puerta (la guardó en /puerta/),
+  //   además puede marcar quién entró.
+  // - Con ?editor=1, adentro del admin (Tarjeta → Pase), los textos se
+  //   editan sobre la página con datos de ejemplo, igual que la invitación.
+  const API = 'https://boda-media.bodajyg.workers.dev/api';
+  const params = new URLSearchParams(location.search);
+  const codigo = (params.get('c') || '').trim();
+  const MODO_EDITOR = params.get('editor') === '1' && window.parent !== window;
+  const CLAVE_PUERTA = 'puerta-clave';
+  let clavePuerta = MODO_EDITOR ? '' : (localStorage.getItem(CLAVE_PUERTA) || '');
+  let datos = null;
+
+  const $ = s => document.querySelector(s);
+  const esc = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const hora = iso => new Date(iso).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false });
+
+  function toast(texto) {
+    const t = $('#toast');
+    t.textContent = texto;
+    t.classList.add('ver');
+    clearTimeout(toast.t);
+    toast.t = setTimeout(() => t.classList.remove('ver'), 2600);
+  }
+
+  // ---------- Textos editables (los mismos del admin → Tarjeta) ----------
+  let textosEditados = {};
+  try { textosEditados = MODO_EDITOR ? {} : (JSON.parse(localStorage.getItem('tarjetaTextos')) || {}); } catch (err) {}
+  const originales = new Map();
+  function aplicarTextos() {
+    document.querySelectorAll('[data-t]').forEach(el => {
+      if (!originales.has(el)) originales.set(el, el.textContent);
+      if (MODO_EDITOR && el === document.activeElement) return;
+      const o = textosEditados[el.dataset.t] || {};
+      const texto = o.i || originales.get(el);
+      if (el.textContent !== texto) el.textContent = texto;
+      el.style.whiteSpace = texto.includes('\n') ? 'pre-line' : '';
+    });
+  }
+  aplicarTextos();
+  if (!MODO_EDITOR) {
+    fetch(API + '?tipo=textos').then(r => r.json()).then(d => {
+      if (d && d.ok && d.textos) { textosEditados = d.textos; aplicarTextos(); }
+    }).catch(() => {});
+  }
+
+  // ---------- Pase ----------
+  function mostrar(id) {
+    ['cargando', 'vacio', 'invalido', 'errorRed', 'cuerpo'].forEach(x => $('#' + x).classList.toggle('oculto', x !== id));
+  }
+
+  function pintarQr() {
+    const qr = qrcode(0, 'M');
+    qr.addData(location.origin + location.pathname + '?c=' + encodeURIComponent(codigo || 'ejemplo'));
+    qr.make();
+    $('#qr').innerHTML = qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
+    const svg = $('#qr svg');
+    if (svg) { svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', 'Código QR del pase'); }
+  }
+
+  function pintar() {
+    $('#grupo').textContent = datos.grupo;
+    if (!datos.personas.length) { mostrar('vacio'); return; }
+    const puerta = !!clavePuerta && datos.personas.some(p => 'id' in p);
+    $('#puertaBarra').classList.toggle('oculto', !puerta);
+    $('#personas').innerHTML = datos.personas.map((p, i) => `
+      <div class="persona">
+        <span class="tilde">✓</span>
+        <span class="nom">${esc(p.nombre)}${p.menor ? '<span class="menor">(menor)</span>' : ''}
+          ${puerta && p.ingreso ? `<span class="ingreso">Ingresó a las ${esc(hora(p.ingreso))}</span>` : ''}</span>
+        ${puerta ? `<button class="btn-ing${p.ingreso ? ' hecho' : ''}" data-i="${i}">${p.ingreso ? 'Deshacer' : 'Ingresa'}</button>` : ''}
+      </div>`).join('');
+    const faltan = puerta ? datos.personas.filter(p => !p.ingreso) : [];
+    $('#btnTodos').classList.toggle('oculto', !puerta || faltan.length < 2);
+    $('#btnTodos').textContent = 'Marcar ingreso de los ' + faltan.length;
+    mostrar('cuerpo');
+  }
+
+  async function cargar() {
+    if (MODO_EDITOR) {
+      datos = { grupo: 'Familia García', personas: [{ nombre: 'Ana García' }, { nombre: 'Juan Pérez' }, { nombre: 'Sofía Pérez', menor: true }] };
+      pintarQr();
+      pintar();
+      return;
+    }
+    if (!codigo) { mostrar('invalido'); return; }
+    pintarQr();
+    try {
+      let d = null;
+      if (clavePuerta) {
+        const res = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ tipo: 'puertaPase', clave: clavePuerta, c: codigo }) });
+        d = await res.json();
+        // La clave de la puerta cambió o venció: se ve como un invitado más.
+        if (!d.ok && d.error !== 'Pase inválido') { clavePuerta = ''; localStorage.removeItem(CLAVE_PUERTA); d = null; }
+      }
+      if (!d) d = await (await fetch(API + '?tipo=pase&c=' + encodeURIComponent(codigo))).json();
+      if (!d.ok) { mostrar('invalido'); return; }
+      datos = d;
+      pintar();
+    } catch (err) {
+      mostrar('errorRed');
+    }
+  }
+
+  async function marcar(personas, ingreso) {
+    const botones = document.querySelectorAll('.btn-ing, #btnTodos');
+    botones.forEach(b => { b.disabled = true; });
+    try {
+      const res = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ tipo: 'puertaIngreso', clave: clavePuerta, ids: personas.map(p => p.id), ingreso }) });
+      const d = await res.json();
+      if (!d.ok) throw new Error(d.error);
+      personas.forEach(p => { p.ingreso = ingreso ? d.fecha : null; });
+      toast(ingreso ? (personas.length > 1 ? `Ingresaron ${personas.length}` : `Ingresó ${personas[0].nombre}`) : 'Ingreso deshecho');
+      pintar();
+    } catch (err) {
+      botones.forEach(b => { b.disabled = false; });
+      toast('No se pudo marcar: ' + (err.message || 'sin conexión'));
+    }
+  }
+
+  $('#personas').addEventListener('click', e => {
+    const b = e.target.closest('.btn-ing');
+    if (!b || MODO_EDITOR) return;
+    const p = datos.personas[Number(b.dataset.i)];
+    marcar([p], !p.ingreso);
+  });
+  $('#btnTodos').addEventListener('click', () => {
+    if (MODO_EDITOR) return;
+    marcar(datos.personas.filter(p => !p.ingreso), true);
+  });
+
+  cargar();
+
+  // ---------- Modo editor (adentro del admin) ----------
+  // Mismo protocolo que la invitación: página → panel listo/foco/texto;
+  // panel → página textos/ir.
+  if (MODO_EDITOR) {
+    const estilo = document.createElement('style');
+    estilo.textContent = `
+      [data-t][contenteditable] { outline: 1.5px dashed transparent; outline-offset: 3px; border-radius: 3px; cursor: text; }
+      [data-t][contenteditable]:hover { outline-color: rgba(75, 83, 32, .45); }
+      [data-t].ed-mod { outline: 1.5px dashed rgba(232, 135, 14, .9); }
+      [data-t][contenteditable]:focus { outline: 2px solid #4b5320; background: rgba(255,255,255,.5); }
+      body { background-attachment: scroll; }`;
+    document.head.appendChild(estilo);
+    const avisar = d => window.parent.postMessage(d, location.origin);
+    document.querySelectorAll('[data-t]').forEach(el => {
+      el.contentEditable = 'plaintext-only';
+      if (el.contentEditable !== 'plaintext-only') el.contentEditable = 'true';
+      el.spellcheck = false;
+    });
+    document.addEventListener('keydown', e => {
+      const el = e.target.closest && e.target.closest('[data-t]');
+      if (!el || e.key !== 'Enter') return;
+      e.preventDefault();
+      if (e.shiftKey) document.execCommand('insertText', false, '\n');
+      else el.blur();
+    });
+    document.addEventListener('paste', e => {
+      const el = e.target.closest && e.target.closest('[data-t]');
+      if (!el) return;
+      e.preventDefault();
+      document.execCommand('insertText', false, (e.clipboardData.getData('text/plain') || '').replace(/\r/g, ''));
+    });
+    document.addEventListener('focusin', e => { const el = e.target.closest && e.target.closest('[data-t]'); if (el) avisar({ tipo: 'foco', clave: el.dataset.t }); });
+    document.addEventListener('focusout', e => { const el = e.target.closest && e.target.closest('[data-t]'); if (el) { avisar({ tipo: 'foco', clave: null }); aplicarTextos(); } });
+    document.addEventListener('input', e => { const el = e.target.closest && e.target.closest('[data-t]'); if (el) avisar({ tipo: 'texto', clave: el.dataset.t, valor: el.textContent }); });
+    window.addEventListener('message', e => {
+      if (e.origin !== location.origin || e.source !== window.parent) return;
+      const d = e.data || {};
+      if (d.tipo === 'textos') {
+        textosEditados = d.textos || {};
+        aplicarTextos();
+        const mod = new Set(d.modificadas || []);
+        document.querySelectorAll('[data-t]').forEach(el => el.classList.toggle('ed-mod', mod.has(el.dataset.t)));
+      }
+    });
+    setTimeout(() => {
+      const ocultas = [...document.querySelectorAll('[data-t]')].filter(el => !el.getClientRects().length).map(el => el.dataset.t);
+      avisar({ tipo: 'listo', ocultas });
+    }, 300);
+  }
+</script>
+</body>
+</html>

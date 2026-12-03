@@ -355,3 +355,9 @@ Se usa Swift/AVFoundation porque en la Mac no hay ffmpeg y los presets de `avcon
 **Decisión:** `fotos_album(id, album)` aparte de R2, y una foto sin fila = `savethedate`. La visibilidad de cada álbum se guarda en `config.AlbumVisible.<album>`; si falta, se usa `GaleriaVisible`.
 
 **Por qué:** no hubo que migrar las fotos existentes ni tocar sus metadatos en R2. El filtro `?albumes=` se aplica en el Worker antes de paginar, así la galería no baja fotos ocultas. La TV no filtra para que en la fiesta se vea todo lo que suben aunque Boda siga oculto en la galería.
+
+## Pases: código aleatorio por grupo y rol puerta (2026-12-03)
+
+**Decisión:** el pase es una página (`pase/?c=`) con un código aleatorio de 12 caracteres por grupo, no el id. El rol puerta usa su propia clave (`config.ClavePuertaHash`, mismo HMAC y mismo bloqueo por IP que el panel) y solo puede `puertaVerificar`, `puertaPase`, `puertaIngreso` y `puertaResumen`; la clave del panel también sirve en la puerta.
+
+**Por qué:** la confirmación es pública por nombre, así que el pase no se muestra después de confirmar: solo lo mandan los novios desde el admin. Con el código aleatorio nadie arma pases ajenos; si uno se reenvía mal, «link nuevo» invalida el anterior. La puerta no usa un lector de QR propio: el QR lleva al pase y, si ese navegador tiene la clave de la puerta, aparecen los botones (Safari en iPhone no tiene BarcodeDetector).

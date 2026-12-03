@@ -761,6 +761,11 @@
     accent-color: #4b5320;
   }
   .detail-field { margin-top: 10px; }
+  /* Menores del grupo: un mayor confirma por ellos. */
+  .menores-panel { margin: 16px 0 4px; }
+  .menores-panel .restriction-options { flex-direction: column; gap: 8px; }
+  .card-fondo .menores-panel .section-sub { color: #f2f1de; }
+  .guest-item.por-familia { opacity: .75; }
   .restriction-panel .btn { display: block; width: 100%; text-align: center; }
 
   .song-list { margin-top: 18px; text-align: left; max-height: 180px; overflow-y: auto; }
@@ -1036,6 +1041,10 @@
         </div>
         <input type="text" id="intoleranciaDetail" class="detail-field" placeholder="¿A qué sos intolerante?" data-tp="rsvp.ph_intolerancia" data-tl="Campo: intolerancia" style="display:none;">
         <input type="text" id="otrosDetail" class="detail-field" placeholder="Especificá tu restricción..." data-tp="rsvp.ph_otros" data-tl="Campo: otra restricción" style="display:none;">
+        <div class="menores-panel" id="menoresPanel" style="display:none;">
+          <div class="section-sub" data-t="rsvp.menores" data-tl="Título de los menores a cargo">También confirmás a:</div>
+          <div class="restriction-options" id="menoresLista"></div>
+        </div>
         <button class="btn" id="confirmBtn" onclick="submitConfirmation()" data-t="rsvp.boton" data-tl="Botón de confirmar">Confirmar asistencia</button>
       </div>
     </div>
@@ -1135,6 +1144,14 @@
  "msg.confirmado_aviso": {
   "l": "Aviso al confirmar",
   "t": "✅ ¡Asistencia confirmada!"
+ },
+ "msg.por_familia": {
+  "l": "Etiqueta junto a un menor (lo confirma un mayor de su familia)",
+  "t": "Lo confirma un mayor de tu familia"
+ },
+ "msg.por_familia_aviso": {
+  "l": "Aviso al tocar a un menor",
+  "t": "Buscá el nombre de un mayor de tu familia: desde ahí se confirma por vos"
  },
  "msg.confirmar_reintentar": {
   "l": "Aviso: nombre no encontrado al confirmar",
@@ -1527,12 +1544,14 @@
       }
       matches.forEach(g => {
         const item = document.createElement('div');
-        item.className = 'guest-item selectable';
+        item.className = 'guest-item selectable' + (g.porFamilia ? ' por-familia' : '');
+        const etiqueta = g.confirmado ? msg('msg.ya_confirmado') : g.porFamilia ? msg('msg.por_familia') : '';
         item.innerHTML = `
-          <span>${g.nombre}</span>
-          <span class="status-tag">${g.confirmado ? escHtml(msg('msg.ya_confirmado')) : ''}</span>
+          <span>${escHtml(g.nombre)}</span>
+          <span class="status-tag">${escHtml(etiqueta)}</span>
         `;
-        item.onclick = () => selectGuest(g.nombre);
+        // Un menor de un grupo con mayores no se confirma solo.
+        item.onclick = () => g.porFamilia ? showToast(msg('msg.por_familia_aviso')) : selectGuest(g.nombre);
         resultsDiv.appendChild(item);
       });
     }, 350);
@@ -1562,11 +1581,31 @@
     confirmBtn.textContent = textoDe('rsvp.boton');
 
     document.getElementById('restrictionPanel').style.display = 'block';
+    cargarMenores(nombre);
+  }
+
+  // Los menores del grupo familiar de quien confirma: se tildan para
+  // confirmarlos junto con él/ella. Los ya confirmados quedan fijos.
+  async function cargarMenores(nombre) {
+    const panel = document.getElementById('menoresPanel');
+    const lista = document.getElementById('menoresLista');
+    panel.style.display = 'none';
+    lista.innerHTML = '';
+    try {
+      const res = await fetch(GAS_URL + '?tipo=menoresDe&nombre=' + encodeURIComponent(nombre));
+      const d = await res.json();
+      if (selectedGuestName !== nombre || !d || !Array.isArray(d.menores) || !d.menores.length) return;
+      lista.innerHTML = d.menores.map(m => `<label><input type="checkbox" class="menor-check" value="${escHtml(m.nombre)}" ${m.confirmado ? 'checked disabled' : 'checked'}> ${escHtml(m.nombre)}${m.confirmado ? ' ✓' : ''}</label>`).join('');
+      panel.style.display = 'block';
+    } catch (err) {
+      console.error('No se pudieron cargar los menores', err);
+    }
   }
 
   function hideRestrictionPanel() {
     selectedGuestName = null;
     document.getElementById('restrictionPanel').style.display = 'none';
+    document.getElementById('menoresPanel').style.display = 'none';
   }
 
   function toggleDetailField(which, checkbox) {
@@ -1593,7 +1632,10 @@
       const res = await fetch(GAS_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ nombre: selectedGuestName, restricciones, detalle })
+        body: JSON.stringify({
+          nombre: selectedGuestName, restricciones, detalle,
+          menores: Array.from(document.querySelectorAll('.menor-check:checked:not(:disabled)')).map(c => c.value)
+        })
       });
       const data = await res.json();
       if (data.success) {
@@ -1601,6 +1643,7 @@
         showToast(msg('msg.confirmado_aviso'));
         const g = guestList.find(g => g.nombre === selectedGuestName);
         if (g) g.confirmado = true;
+        document.querySelectorAll('.menor-check:checked').forEach(c => { c.disabled = true; });
       } else {
         btn.textContent = textoDe('rsvp.boton');
         showToast(msg('msg.confirmar_reintentar'));

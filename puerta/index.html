@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Puerta — Julieta & Gabriel</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600;700&display=swap');
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  :root { --olive: #4b5320; --cream: #f6f5e6; --border: #dcdcb0; --muted: #7d7a3f; --danger: #8a3b2a; }
+  body { background: #eeecd4; font-family: 'Cormorant Garamond', serif; color: #3a3924; font-size: 19px; min-height: 100vh; }
+  main { max-width: 520px; margin: 0 auto; padding: 22px 16px 60px; }
+  h1 { font-size: 30px; color: var(--olive); }
+  .muted { color: var(--muted); }
+  .small { font-size: 16px; }
+  .oculto { display: none !important; }
+  input { width: 100%; padding: 13px 14px; border-radius: 12px; border: 1px solid var(--border); background: var(--cream); font: inherit; outline: none; }
+  input:focus { border-color: var(--olive); }
+  .btn { border: none; border-radius: 12px; background: var(--olive); color: var(--cream); font: inherit; font-weight: 600; padding: 12px 18px; cursor: pointer; }
+  .btn.sec { background: transparent; color: var(--olive); border: 1px solid var(--olive); }
+  .btn:disabled { opacity: .5; cursor: default; }
+  .card { background: var(--cream); border: 1px solid var(--border); border-radius: 16px; padding: 16px; margin-top: 14px; }
+  .cab { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .kpis { display: flex; gap: 10px; margin-top: 14px; }
+  .kpi { flex: 1; background: var(--cream); border: 1px solid var(--border); border-radius: 14px; padding: 12px; text-align: center; }
+  .kpi b { display: block; font-size: 34px; color: var(--olive); line-height: 1.1; }
+  .bar { height: 8px; border-radius: 4px; background: #e2e0c2; overflow: hidden; margin-top: 10px; }
+  .bar span { display: block; height: 100%; background: var(--olive); transition: width .3s; }
+  .persona { display: flex; align-items: center; gap: 10px; padding: 10px 2px; border-top: 1px solid #e6e4c8; }
+  .persona:first-child { border-top: none; }
+  .persona .grow { flex: 1; min-width: 0; }
+  .persona b { font-weight: 600; }
+  .ing { font-size: 15px; color: var(--danger); }
+  .mini { border: 1px solid var(--olive); background: var(--olive); color: var(--cream); border-radius: 18px; padding: 6px 12px; font: inherit; font-size: 16px; font-weight: 600; cursor: pointer; flex: none; }
+  .mini.hecho { background: transparent; color: var(--olive); }
+  a.mini { text-decoration: none; }
+  .error { color: var(--danger); margin-top: 10px; }
+  .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: #2f3318; color: var(--cream); padding: 10px 18px; border-radius: 20px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  .toast.ver { opacity: 1; }
+</style>
+</head>
+<body>
+<main>
+  <!-- Entrar con la clave de la puerta -->
+  <section id="login">
+    <h1>Puerta</h1>
+    <p class="muted" style="margin:6px 0 16px">Ingresá la clave de la puerta que te pasaron los novios.</p>
+    <form id="formLogin" autocomplete="off">
+      <input id="clave" type="password" inputmode="numeric" maxlength="4" placeholder="Clave de 4 números">
+      <button class="btn" style="width:100%;margin-top:12px" id="btnEntrar">Entrar</button>
+      <div class="error oculto" id="loginError"></div>
+    </form>
+  </section>
+
+  <section id="panel" class="oculto">
+    <div class="cab"><h1>Puerta</h1><span><button class="btn sec" id="btnActualizar" style="padding:7px 12px">Actualizar</button> <button class="btn sec" id="btnSalir" style="padding:7px 12px">Salir</button></span></div>
+    <div class="kpis">
+      <div class="kpi"><b id="kIng">–</b><span class="small">ingresaron</span></div>
+      <div class="kpi"><b id="kConf">–</b><span class="small">confirmados</span></div>
+      <div class="kpi"><b id="kFaltan">–</b><span class="small">faltan</span></div>
+    </div>
+    <div class="bar"><span id="barra" style="width:0"></span></div>
+
+    <div class="card">
+      <b>Con el pase</b>
+      <p class="small muted" style="margin-top:4px">Escaneá el QR del pase con la cámara de este celular: se abre el pase y ahí marcás quién entra. Abrí esta página en el mismo navegador que usa la cámara (Safari en iPhone, Chrome en Android).</p>
+    </div>
+
+    <div class="card">
+      <b>Sin el pase</b>
+      <input id="buscar" type="search" placeholder="Buscar por nombre…" style="margin-top:10px">
+      <div id="resultados" style="margin-top:8px"></div>
+    </div>
+  </section>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+  // Rol «puerta»: entra con su propia clave (no la del panel). Sirve para
+  // ver los pases y marcar quién ingresó. La clave queda en este navegador
+  // para que el pase (/pase/?c=...) muestre los botones al escanear el QR.
+  const API = 'https://boda-media.bodajyg.workers.dev/api';
+  const CLAVE_PUERTA = 'puerta-clave';
+  const $ = s => document.querySelector(s);
+  const esc = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const norm = s => String(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  const hora = iso => new Date(iso).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false });
+  let clave = localStorage.getItem(CLAVE_PUERTA) || '';
+  let personas = [];
+
+  function toast(texto) {
+    const t = $('#toast');
+    t.textContent = texto;
+    t.classList.add('ver');
+    clearTimeout(toast.t);
+    toast.t = setTimeout(() => t.classList.remove('ver'), 2600);
+  }
+
+  async function api(datos) {
+    const res = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ clave }, datos)) });
+    const d = await res.json();
+    if (!d.ok) throw new Error(d.error || 'No se pudo');
+    return d;
+  }
+
+  function verPanel(si) {
+    $('#login').classList.toggle('oculto', si);
+    $('#panel').classList.toggle('oculto', !si);
+  }
+
+  $('#formLogin').addEventListener('submit', async e => {
+    e.preventDefault();
+    clave = $('#clave').value.trim();
+    $('#loginError').classList.add('oculto');
+    $('#btnEntrar').disabled = true;
+    try {
+      await api({ tipo: 'puertaVerificar' });
+      localStorage.setItem(CLAVE_PUERTA, clave);
+      verPanel(true);
+      cargar();
+    } catch (err) {
+      clave = '';
+      $('#loginError').textContent = err.message === 'No autorizado' ? 'Clave incorrecta' : err.message;
+      $('#loginError').classList.remove('oculto');
+    } finally {
+      $('#btnEntrar').disabled = false;
+    }
+  });
+
+  $('#btnSalir').addEventListener('click', () => {
+    localStorage.removeItem(CLAVE_PUERTA);
+    clave = '';
+    $('#clave').value = '';
+    verPanel(false);
+  });
+  $('#btnActualizar').addEventListener('click', cargar);
+
+  async function cargar() {
+    try {
+      personas = (await api({ tipo: 'puertaResumen' })).personas;
+      pintar();
+    } catch (err) {
+      if (err.message === 'No autorizado') { $('#btnSalir').click(); toast('La clave de la puerta cambió: volvé a entrar'); return; }
+      toast('No se pudo actualizar: ' + err.message);
+    }
+  }
+
+  function pintar() {
+    const ing = personas.filter(p => p.ingreso).length;
+    $('#kIng').textContent = ing;
+    $('#kConf').textContent = personas.length;
+    $('#kFaltan').textContent = personas.length - ing;
+    $('#barra').style.width = (personas.length ? ing / personas.length * 100 : 0) + '%';
+    const q = norm($('#buscar').value.trim());
+    if (q.length < 2) { $('#resultados').innerHTML = '<p class="small muted">Escribí al menos 2 letras.</p>'; return; }
+    const lista = personas.filter(p => norm(p.nombre).includes(q) || (p.grupo && norm(p.grupo).includes(q))).slice(0, 30);
+    $('#resultados').innerHTML = lista.length ? lista.map(p => `
+      <div class="persona">
+        <div class="grow"><b>${esc(p.nombre)}</b>${p.menor ? ' <span class="small muted">(menor)</span>' : ''}
+          <div class="small muted">${p.grupo ? esc(p.grupo) : 'Sin grupo'}${p.ingreso ? ` · <span class="ing">ingresó ${esc(hora(p.ingreso))}</span>` : ''}</div></div>
+        ${p.codigo ? `<a class="mini hecho" href="../pase/?c=${encodeURIComponent(p.codigo)}">Pase</a>` : ''}
+        <button class="mini${p.ingreso ? ' hecho' : ''}" data-id="${p.id}">${p.ingreso ? 'Deshacer' : 'Ingresa'}</button>
+      </div>`).join('') : '<p class="small muted">No está en la lista de confirmados.</p>';
+  }
+  $('#buscar').addEventListener('input', pintar);
+
+  $('#resultados').addEventListener('click', async e => {
+    const b = e.target.closest('button[data-id]');
+    if (!b) return;
+    const p = personas.find(x => String(x.id) === b.dataset.id);
+    b.disabled = true;
+    try {
+      const d = await api({ tipo: 'puertaIngreso', ids: [p.id], ingreso: !p.ingreso });
+      p.ingreso = p.ingreso ? null : d.fecha;
+      toast(p.ingreso ? 'Ingresó ' + p.nombre : 'Ingreso deshecho');
+      pintar();
+    } catch (err) {
+      b.disabled = false;
+      toast('No se pudo: ' + err.message);
+    }
+  });
+
+  if (clave) { verPanel(true); cargar(); }
+</script>
+</body>
+</html>

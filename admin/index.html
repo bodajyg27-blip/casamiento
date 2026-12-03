@@ -207,6 +207,17 @@
   /* Cinta naranja con una C: marca a los capitanes (solo se ve en el panel). */
   .cinta { display: inline-block; vertical-align: 1px; margin-right: 8px; padding: 0 12px 0 8px; background: #e8870e; color: #fff; font-size: 14px; font-weight: 700; line-height: 20px; clip-path: polygon(0 0, 100% 0, calc(100% - 6px) 50%, 100% 100%, 0 100%); }
   .inv-sub { font-size: 14px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* Grupos familiares y pases */
+  .grupo-item .miembros { font-size: 15px; color: var(--muted); margin: 6px 0 10px; line-height: 1.5; }
+  .grupo-item .miembros .si { color: var(--olive); font-weight: 600; }
+  .grupo-item .acc { display: flex; gap: 8px; flex-wrap: wrap; }
+  .grupo-item .acc .btn { padding: 5px 12px; font-size: 15px; text-decoration: none; }
+  .miembro { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--border); }
+  .miembro:first-child { border-top: none; }
+  .miembro .grow { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .gr-sugerencias { margin-top: 6px; }
+  .gr-sugerencias button { display: block; width: 100%; text-align: left; padding: 9px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--cream); font: inherit; margin-bottom: 6px; cursor: pointer; }
+  .tag-menor { font-size: 12px; font-weight: 700; color: #fff; background: #6c8044; border-radius: 10px; padding: 1px 7px; margin-left: 6px; vertical-align: 2px; }
   .fab { position: fixed; right: 18px; bottom: calc(86px + env(safe-area-inset-bottom)); z-index: 15; width: 56px; height: 56px; border-radius: 50%; border: none; background: var(--olive); color: var(--cream); box-shadow: 0 6px 16px rgba(0,0,0,.28); display: flex; align-items: center; justify-content: center; cursor: pointer; }
   .fab svg { width: 26px; height: 26px; }
 
@@ -307,8 +318,10 @@
   .txt-item textarea.mod { border-left: 4px solid #e8870e; }
   .txt-nota { font-size: 13px; color: var(--muted); margin: 8px 0 2px; }
   .ed-barra { display: flex; align-items: center; gap: 8px; }
-  .ed-quien { flex: none; }
-  .ed-quien button { padding: 7px 14px; }
+  .ed-quien { flex: 0 1 auto; min-width: 0; }
+  .ed-quien button { padding: 7px 10px; }
+  /* Invitados / Familiares / Pase + estado + deshacer: en el celular el estado queda solo el punto. */
+  @media (max-width: 480px) { .ed-estado #edEstadoTxt { display: none; } .ed-quien button { padding: 7px 8px; font-size: 15px; } }
   .ed-estado { margin-left: auto; display: flex; align-items: center; gap: 6px; font-size: 14px; color: var(--muted); white-space: nowrap; }
   .ed-estado .punto { width: 9px; height: 9px; border-radius: 50%; background: var(--ok); }
   .ed-estado.espera .punto { background: var(--warn); }
@@ -502,6 +515,8 @@
           <div class="bar"><span id="rBarra" style="width:0"></span></div>
         </div>
 
+        <div class="seg" id="segInv" style="margin-bottom:12px"><button class="on" data-v="personas">Personas</button><button data-v="grupos">Grupos y pases</button></div>
+        <div id="inv-personas">
         <div class="buscador"><i data-i="search"></i><input id="buscar" type="search" placeholder="Buscar por nombre…" autocomplete="off"></div>
         <div class="chips" id="filtros">
           <button class="chip on" data-f="todos">Todos</button>
@@ -514,6 +529,22 @@
         <div class="lista-cab"><span id="contador"></span><span class="row" style="gap:8px"><button class="btn ghost" style="padding:3px 12px" id="btnImportar"><i data-i="upload" style="width:16px;height:16px"></i>Importar</button><input type="file" id="importarCsv" accept=".csv,text/csv,text/plain" class="hidden"><button class="btn ghost" style="padding:3px 12px" id="btnExportar"><i data-i="download" style="width:16px;height:16px"></i>Exportar</button><button class="btn" style="padding:3px 14px" id="btnNuevo"><i data-i="plus" style="width:16px;height:16px"></i>Agregar</button></span></div>
         <div id="invCargando" class="cargando"><div class="spinner"></div><span>Cargando invitados…</span></div>
         <div id="listaInvitados"></div>
+        </div>
+
+        <!-- Grupos familiares: un pase con QR por grupo (pase/?c=...) -->
+        <div id="inv-grupos" class="hidden">
+          <div class="small muted" style="margin:0 4px 10px">Cada grupo tiene un pase con QR, que muestra a los que confirmaron. Los mayores del grupo confirman por los menores desde la invitación.</div>
+          <div class="buscador"><i data-i="search"></i><input id="buscarGrupo" type="search" placeholder="Buscar grupo o persona…" autocomplete="off"></div>
+          <div class="lista-cab"><span id="gruposInfo"></span><span class="row" style="gap:8px"><button class="btn ghost" style="padding:3px 12px" id="btnCopiarPases"><i data-i="link" style="width:16px;height:16px"></i>Copiar links</button><button class="btn" style="padding:3px 14px" id="btnNuevoGrupo"><i data-i="plus" style="width:16px;height:16px"></i>Grupo</button></span></div>
+          <details class="acordeon hidden" id="sinGrupo">
+            <summary><span>Confirmados sin grupo</span><span class="pill warn" id="sinGrupoN"></span></summary>
+            <div style="padding:0 16px 12px">
+              <div class="small muted" style="margin-bottom:6px">No tienen pase hasta estar en un grupo. «Pase solo» le arma un grupo para él/ella.</div>
+              <div id="sinGrupoLista"></div>
+            </div>
+          </details>
+          <div id="listaGrupos"></div>
+        </div>
         <button class="fab hidden" id="fabInvitado" title="Agregar invitado"><i data-i="plus"></i></button>
       </section>
 
@@ -583,7 +614,7 @@
         <div class="cargando" id="edCargando"><div class="spinner"></div><span>Cargando la invitación…</span></div>
         <div id="edEditor" class="hidden">
           <div class="ed-barra">
-            <div class="seg ed-quien" id="edQuien"><button class="on" data-q="invitado">Invitados</button><button data-q="familiar">Familiares</button></div>
+            <div class="seg ed-quien" id="edQuien"><button class="on" data-q="invitado">Invitados</button><button data-q="familiar">Familiares</button><button data-q="pase">Pase</button></div>
             <span class="ed-estado bien" id="edEstado"><span class="punto"></span><span id="edEstadoTxt">Guardado</span></span>
             <button class="mini" id="edDeshacer" aria-label="Deshacer" title="Deshacer" disabled><i data-i="undo"></i></button>
             <button class="mini" id="edRehacer" aria-label="Rehacer" title="Rehacer" disabled><i data-i="redo"></i></button>
@@ -678,6 +709,14 @@
           <div class="row" style="margin-top:12px;justify-content:flex-end"><button class="btn" id="claveBtn" type="submit">Cambiar clave</button></div>
         </form>
 
+        <h2 class="sec">Clave de la puerta</h2>
+        <form class="card" id="puertaForm" autocomplete="off">
+          <div class="small muted" style="margin-bottom:10px">Para quien controla la entrada el día de la boda: entra en <a id="puertaLink" target="_blank" rel="noopener" style="color:var(--olive)">bodajyg.site/puerta</a>, escanea los pases y marca quién ingresó. No sirve para entrar a este panel. <span id="puertaEstado"></span></div>
+          <div class="campo"><label for="puertaNueva">Clave nueva (4 números, distinta de la del panel)</label><input id="puertaNueva" type="password" inputmode="numeric" maxlength="4" pattern="[0-9]*"></div>
+          <div class="small" id="puertaMsj"></div>
+          <div class="row" style="margin-top:12px;justify-content:flex-end"><button class="btn" id="puertaBtn" type="submit">Guardar clave</button></div>
+        </form>
+
         <h2 class="sec">Herramientas</h2>
         <button class="menu-card" id="btnVerificarJson">
           <span class="menu-icon"><i data-i="code"></i></span>
@@ -721,6 +760,25 @@
       <div class="acciones"><button class="btn" id="iGuardar">Guardar</button></div>
       <!-- Aparte y lejos de Guardar, para no tocarlo sin querer -->
       <button class="btn danger full" id="iBorrar" style="margin-top:34px"><i data-i="trash" style="width:17px;height:17px"></i>Borrar invitado</button>
+    </div>
+  </div>
+
+  <!-- Hoja: grupo familiar -->
+  <div class="overlay" id="ovGrupo">
+    <div class="sheet">
+      <h3><span id="grTitulo">Grupo</span><button class="mini" data-cerrar="ovGrupo"><i data-i="x"></i></button></h3>
+      <div class="campo"><label for="grNombre">Nombre del grupo</label><input id="grNombre" maxlength="60" placeholder="Ej.: Familia García" autocomplete="off"></div>
+      <div class="campo"><label>Integrantes</label>
+        <div class="small muted" style="margin-bottom:4px">Marcá quiénes son menores: los confirma un mayor del grupo.</div>
+        <div id="grMiembros"></div>
+        <input id="grAgregar" type="search" placeholder="Agregar: escribí un nombre…" autocomplete="off" style="margin-top:8px">
+        <div class="gr-sugerencias" id="grSugerencias"></div>
+      </div>
+      <div class="acciones"><button class="btn" id="grGuardar">Guardar</button></div>
+      <div id="grExtra">
+        <button class="btn ghost full" id="grNuevoLink" style="margin-top:26px">Generar link nuevo (el anterior deja de andar)</button>
+        <button class="btn danger full" id="grBorrar" style="margin-top:12px"><i data-i="trash" style="width:17px;height:17px"></i>Borrar grupo</button>
+      </div>
     </div>
   </div>
 
@@ -784,10 +842,17 @@
   // ver documentos/AppsScript_Respaldo.gs.
   const GAS_RESPALDO_URL = "https://script.google.com/macros/s/AKfycbxC-pfS4VL6-8teZ8T3Pt5cXYdHQIrkn5gslkQ6HcKk6qQmlMVVL8Cz5HWzsuM6ExMN/exec";
   let claveActual = sessionStorage.getItem('mensajes-admin-clave') || '';
+  // Grupos familiares (Invitados → Grupos y pases).
+  let grupos = [];
+  const grupoPorId = new Map();
+  let vistaInv = 'personas';
 
   // ---------- Íconos ----------
   const P = {
     home: '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/>',
+    send: '<line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>',
+    link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
+    edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z"/>',
     users: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
     image: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/>',
     gift: '<polyline points="20 12 20 22 4 22 4 12"/><rect x="2" y="7" width="20" height="5"/><line x1="12" y1="22" x2="12" y2="7"/><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"/><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/>',
@@ -974,7 +1039,7 @@
     $$('.tab').forEach(t => t.classList.toggle('active', t.id === 'tab-' + tab));
     $$('#tabbar button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
     $('#titulo').textContent = TITULOS[tab];
-    $('#fabInvitado').classList.toggle('hidden', tab !== 'invitados');
+    $('#fabInvitado').classList.toggle('hidden', tab !== 'invitados' || vistaInv !== 'personas');
     if (tab !== 'contenido') salirSeleccion();
     window.scrollTo(0, 0);
     history.replaceState(null, '', '#' + tab);
@@ -982,7 +1047,7 @@
     if (tab === 'contenido') irSub(sub || subActual);
     if (tab === 'tarjeta' && !cargadas.tarjeta) cargarTarjeta();
     if (tab === 'regalo' && !cargadas.regalo) cargarRegalo();
-    if (tab === 'sistema' && !cargadas.uso) cargarUso();
+    if (tab === 'sistema' && !cargadas.uso) { cargarUso(); cargarEstadoPuerta(); }
   }
   $('#tabbar').addEventListener('click', e => { const b = e.target.closest('button'); if (b) ir(b.dataset.tab); });
   $$('[data-ir]').forEach(el => el.addEventListener('click', () => ir(el.dataset.ir, el.dataset.sub)));
@@ -1288,12 +1353,16 @@
   async function cargarInvitados() {
     $('#invCargando').classList.remove('hidden');
     try {
-      const data = await gas('adminListarInvitados');
+      const [data, dg] = await Promise.all([gas('adminListarInvitados'), gas('adminListarGrupos')]);
       invitados = data.invitados.sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+      grupos = dg.grupos;
+      grupoPorId.clear();
+      grupos.forEach(g => grupoPorId.set(g.id, g));
       capitanDisponible = data.capitanDisponible === true;
       cargadas.invitados = true;
       $('#invCargando').classList.add('hidden');
       pintarInvitados();
+      pintarGrupos();
     } catch (err) {
       $('#invCargando').innerHTML = '<span>No pudimos cargar los invitados: ' + esc(err.message) + '</span>';
     }
@@ -1321,10 +1390,11 @@
     });
     $('#contador').textContent = lista.length + (lista.length === 1 ? ' resultado' : ' resultados');
     $('#listaInvitados').innerHTML = lista.length ? lista.map(i => {
-      const sub = [i.tipo || 'Sin tipo'].concat(i.restricciones.length ? [i.restricciones.join(', ')] : []).join(' · ');
+      const g = i.grupo && grupoPorId.get(i.grupo);
+      const sub = [i.tipo || 'Sin tipo'].concat(g ? [g.nombre] : [], i.restricciones.length ? [i.restricciones.join(', ')] : []).join(' · ');
       return `<div class="invitado ${i.confirmado ? 'conf' : ''}" data-fila="${i.fila}">
         <div class="avatar">${esc(i.nombre[0] || '?')}</div>
-        <div class="grow"><div class="inv-nombre">${i.capitan ? '<span class="cinta" title="Capitán">C</span>' : ''}${esc(i.nombre)}</div><div class="inv-sub">${esc(sub)}</div></div>
+        <div class="grow"><div class="inv-nombre">${i.capitan ? '<span class="cinta" title="Capitán">C</span>' : ''}${esc(i.nombre)}${i.menor ? '<span class="tag-menor">menor</span>' : ''}</div><div class="inv-sub">${esc(sub)}</div></div>
         <span class="pill ${i.confirmado ? 'ok' : ''}">${i.confirmado ? 'Confirmó' + (i.fecha ? ' ' + fmtDiaMes(i.fecha) : '') : 'Pendiente'}</span>
       </div>`;
     }).join('') : '<div class="estado-vacio">' + (total ? 'Nadie coincide con la búsqueda.' : 'Todavía no hay invitados.') + '</div>';
@@ -1505,6 +1575,196 @@
     } catch (err) {
       toast(err.message);
     }
+  });
+
+  // ---------- INVITADOS: grupos familiares y pases ----------
+  // Un grupo = un pase (pase/?c=<codigo>). Los menores los confirma un mayor
+  // del grupo desde la invitación. Guardar manda el grupo entero.
+
+  // grupos, grupoPorId y vistaInv se declaran arriba (los usan ir() y cargarInvitados()).
+  let grEditando = null;     // grupo que se edita (null = nuevo)
+  let grMiembros = [];       // [{ fila, menor }]
+  let textosPase = null;     // para el mensaje de WhatsApp (pase.whatsapp)
+
+  const linkPase = codigo => new URL('../pase/?c=' + encodeURIComponent(codigo), location.href).href;
+  const miembrosDe = id => invitados.filter(i => i.grupo === id).sort((a, b) => (a.menor - b.menor) || a.nombre.localeCompare(b.nombre, 'es'));
+
+  $('#segInv').addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    vistaInv = b.dataset.v;
+    $$('#segInv button').forEach(x => x.classList.toggle('on', x === b));
+    $('#inv-personas').classList.toggle('hidden', vistaInv !== 'personas');
+    $('#inv-grupos').classList.toggle('hidden', vistaInv !== 'grupos');
+    $('#fabInvitado').classList.toggle('hidden', vistaInv !== 'personas');
+  });
+
+  function pintarGrupos() {
+    const q = norm($('#buscarGrupo').value.trim());
+    const lista = grupos.filter(g => !q || norm(g.nombre).includes(q) || miembrosDe(g.id).some(i => norm(i.nombre).includes(q)));
+    const conPase = grupos.filter(g => miembrosDe(g.id).some(i => i.confirmado)).length;
+    $('#gruposInfo').textContent = grupos.length ? `${grupos.length} grupo${grupos.length === 1 ? '' : 's'} · ${conPase} con confirmados` : '';
+    $('#listaGrupos').innerHTML = lista.length ? lista.map(g => {
+      const m = miembrosDe(g.id);
+      const conf = m.filter(i => i.confirmado).length;
+      const menores = m.filter(i => i.menor).length;
+      return `<div class="item grupo-item" data-id="${g.id}">
+        <div class="row"><div class="grow" style="min-width:0"><div class="item-nombre">${esc(g.nombre)}</div>
+          <div class="small muted">${conf} de ${m.length} confirmados${menores ? ` · ${menores} menor${menores > 1 ? 'es' : ''}` : ''}</div></div>
+          <button class="mini" data-acc="editar" aria-label="Editar grupo">${icono('edit')}</button></div>
+        <div class="miembros">${m.map(i => `<span class="${i.confirmado ? 'si' : ''}">${i.confirmado ? '✓ ' : ''}${esc(i.nombre)}${i.menor ? ' (menor)' : ''}</span>`).join(' · ')}</div>
+        <div class="acc">
+          <button class="btn ghost" data-acc="enviar" ${conf ? '' : 'disabled title="Nadie confirmó todavía"'}>${icono('send')}Enviar pase</button>
+          <button class="btn ghost" data-acc="copiar">${icono('link')}Copiar link</button>
+          <a class="btn ghost" data-acc="ver" href="${esc(linkPase(g.codigo))}" target="_blank" rel="noopener">${icono('eye')}Ver</a>
+        </div>
+      </div>`;
+    }).join('') : '<div class="estado-vacio">' + (grupos.length ? 'Ningún grupo coincide.' : 'Todavía no hay grupos. Tocá «+ Grupo» para armar el primero.') + '</div>';
+
+    const sueltos = invitados.filter(i => i.confirmado && !i.grupo);
+    $('#sinGrupo').classList.toggle('hidden', !sueltos.length);
+    $('#sinGrupoN').textContent = sueltos.length;
+    $('#sinGrupoLista').innerHTML = sueltos.map(i => `<div class="miembro"><span class="grow">${esc(i.nombre)}</span><button class="btn ghost" style="padding:3px 12px" data-solo="${i.fila}">Pase solo</button></div>`).join('');
+  }
+  $('#buscarGrupo').addEventListener('input', pintarGrupos);
+
+  async function mensajeWhatsapp(g) {
+    if (!textosPase) {
+      try { textosPase = (await (await fetch(GAS_URL + '?tipo=textos')).json()).textos || {}; } catch (err) { textosPase = {}; }
+    }
+    const plantilla = (textosPase['pase.whatsapp'] && textosPase['pase.whatsapp'].i) ||
+      '¡Hola! Este es el pase de ingreso de {grupo} para nuestro casamiento 💍\nMostralo en la entrada (el QR):\n{link}\n\nJulieta & Gabriel';
+    return plantilla.split('{grupo}').join(g.nombre).split('{link}').join(linkPase(g.codigo));
+  }
+
+  $('#listaGrupos').addEventListener('click', async e => {
+    const b = e.target.closest('[data-acc]');
+    if (!b) return;
+    const g = grupoPorId.get(Number(b.closest('.grupo-item').dataset.id));
+    if (b.dataset.acc === 'editar') abrirGrupo(g);
+    if (b.dataset.acc === 'copiar') {
+      try { await navigator.clipboard.writeText(linkPase(g.codigo)); toast('Link copiado'); } catch (err) { toast('No se pudo copiar'); }
+    }
+    if (b.dataset.acc === 'enviar') {
+      // Sin teléfonos guardados: WhatsApp pregunta a quién mandarlo.
+      const texto = await mensajeWhatsapp(g);
+      window.open('https://wa.me/?text=' + encodeURIComponent(texto), '_blank', 'noopener');
+    }
+  });
+
+  $('#btnCopiarPases').addEventListener('click', async () => {
+    const lista = grupos.filter(g => miembrosDe(g.id).some(i => i.confirmado));
+    if (!lista.length) { toast('Ningún grupo tiene confirmados todavía'); return; }
+    try {
+      await navigator.clipboard.writeText(lista.map(g => g.nombre + ': ' + linkPase(g.codigo)).join('\n'));
+      toast(lista.length + ' links copiados');
+    } catch (err) { toast('No se pudo copiar'); }
+  });
+
+  $('#sinGrupoLista').addEventListener('click', async e => {
+    const b = e.target.closest('[data-solo]');
+    if (!b) return;
+    const inv = invitados.find(i => String(i.fila) === b.dataset.solo);
+    b.disabled = true;
+    try {
+      await gas('adminGuardarGrupo', { nombre: inv.nombre, miembros: [{ fila: inv.fila, menor: false }] });
+      toast('Pase creado para ' + inv.nombre);
+      await cargarInvitados();
+    } catch (err) { b.disabled = false; toast(err.message); }
+  });
+
+  // ----- Hoja del grupo -----
+
+  function abrirGrupo(g) {
+    grEditando = g || null;
+    $('#grTitulo').textContent = g ? 'Editar grupo' : 'Nuevo grupo';
+    $('#grNombre').value = g ? g.nombre : '';
+    grMiembros = g ? miembrosDe(g.id).map(i => ({ fila: i.fila, menor: !!i.menor })) : [];
+    $('#grAgregar').value = '';
+    $('#grSugerencias').innerHTML = '';
+    $('#grExtra').classList.toggle('hidden', !g);
+    pintarMiembros();
+    abrir('ovGrupo');
+    if (!g) setTimeout(() => $('#grNombre').focus(), 60);
+  }
+  $('#btnNuevoGrupo').addEventListener('click', () => abrirGrupo(null));
+
+  function pintarMiembros() {
+    $('#grMiembros').innerHTML = grMiembros.length ? grMiembros.map((m, k) => {
+      const inv = invitados.find(i => i.fila === m.fila) || { nombre: '?' };
+      return `<div class="miembro"><span class="grow">${inv.confirmado ? '✓ ' : ''}${esc(inv.nombre)}</span>
+        <button class="chip ${m.menor ? 'on' : ''}" data-menor="${k}">Menor</button>
+        <button class="mini" data-quitar="${k}" aria-label="Quitar">${icono('x')}</button></div>`;
+    }).join('') : '<div class="small muted">Todavía no hay nadie.</div>';
+  }
+  $('#grMiembros').addEventListener('click', e => {
+    const m = e.target.closest('[data-menor]');
+    if (m) { const x = grMiembros[Number(m.dataset.menor)]; x.menor = !x.menor; pintarMiembros(); return; }
+    const q = e.target.closest('[data-quitar]');
+    if (q) { grMiembros.splice(Number(q.dataset.quitar), 1); pintarMiembros(); }
+  });
+
+  $('#grAgregar').addEventListener('input', () => {
+    const q = norm($('#grAgregar').value.trim());
+    if (q.length < 2) { $('#grSugerencias').innerHTML = ''; return; }
+    const ya = new Set(grMiembros.map(m => m.fila));
+    const lista = invitados.filter(i => !ya.has(i.fila) && norm(i.nombre).includes(q)).slice(0, 8);
+    $('#grSugerencias').innerHTML = lista.map(i => {
+      const otro = i.grupo && (!grEditando || i.grupo !== grEditando.id) && grupoPorId.get(i.grupo);
+      return `<button type="button" data-fila="${i.fila}">${esc(i.nombre)}${otro ? ` <span class="small muted">(está en ${esc(otro.nombre)}: se cambia)</span>` : ''}</button>`;
+    }).join('') || '<div class="small muted">No hay nadie con ese nombre.</div>';
+  });
+  $('#grSugerencias').addEventListener('click', e => {
+    const b = e.target.closest('[data-fila]');
+    if (!b) return;
+    const inv = invitados.find(i => String(i.fila) === b.dataset.fila);
+    grMiembros.push({ fila: inv.fila, menor: !!inv.menor });
+    if (!$('#grNombre').value.trim()) $('#grNombre').value = 'Familia ' + inv.nombre.trim().split(/\s+/).slice(-1)[0];
+    $('#grAgregar').value = '';
+    $('#grSugerencias').innerHTML = '';
+    pintarMiembros();
+    $('#grAgregar').focus();
+  });
+
+  $('#grGuardar').addEventListener('click', async () => {
+    const nombre = $('#grNombre').value.trim();
+    if (!nombre) { toast('Falta el nombre del grupo'); $('#grNombre').focus(); return; }
+    if (!grMiembros.length) { toast('Agregá al menos una persona'); return; }
+    if (grMiembros.every(m => m.menor)) { toast('Tiene que haber al menos un mayor'); return; }
+    const btn = $('#grGuardar');
+    btn.disabled = true;
+    try {
+      await gas('adminGuardarGrupo', { id: grEditando ? grEditando.id : null, nombre, miembros: grMiembros });
+      cerrar('ovGrupo');
+      toast(grEditando ? 'Grupo guardado' : 'Grupo creado');
+      await cargarInvitados();
+    } catch (err) {
+      toast(err.message);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  $('#grNuevoLink').addEventListener('click', async () => {
+    const ok = await confirmar('¿Generar un link nuevo?', 'El pase que ya enviaste deja de andar: vas a tener que mandar el nuevo.', 'Sí, generar');
+    if (!ok) return;
+    try {
+      await gas('adminNuevoCodigoGrupo', { id: grEditando.id });
+      cerrar('ovGrupo');
+      toast('Link nuevo generado');
+      await cargarInvitados();
+    } catch (err) { toast(err.message); }
+  });
+
+  $('#grBorrar').addEventListener('click', async () => {
+    const ok = await confirmar('¿Borrar el grupo ' + grEditando.nombre + '?', 'Las personas siguen en la lista, sin grupo. El pase deja de andar.', 'Sí, borrar');
+    if (!ok) return;
+    try {
+      await gas('adminBorrarGrupo', { id: grEditando.id });
+      cerrar('ovGrupo');
+      toast('Grupo borrado');
+      await cargarInvitados();
+    } catch (err) { toast(err.message); }
   });
 
   // Importar: CSV con una columna "Nombre" (y opcionales "Tipo" = Familiar o
@@ -2485,8 +2745,10 @@
     portada: 'Portada', historia: 'Nuestra historia', fecha: 'Guardá la fecha', cuenta: 'Cuenta regresiva',
     lugares: 'Cómo llegar', itinerario: 'Itinerario', dresscode: 'Dress code', rsvp: 'Confirmar asistencia',
     canciones: 'Dejá tu canción', regalo: 'Regalo', galeria: 'Fotos del casamiento', pie: 'Pie de página',
-    msg: 'Avisos y mensajes'
+    msg: 'Avisos y mensajes', pase: 'Pase de ingreso'
   };
+  // Catálogos de cada página: la invitación y el pase (Tarjeta → Pase).
+  let catalogoInvitacion = [], catalogoPase = [];
   let catalogoTarjeta = [];
   const porClave = new Map();
   let textosGuardados = {};   // lo que tiene el servidor (lo que ven los invitados)
@@ -2667,7 +2929,9 @@
     seleccionada = null;
     pintarSel();
     $('#edCargandoVista').classList.remove('hidden');
-    edFrame.src = '../invitacion/index.html?tipo=' + quienVe + '&editor=1';
+    catalogoTarjeta = quienVe === 'pase' ? catalogoPase : catalogoInvitacion;
+    pintarSecciones();
+    edFrame.src = quienVe === 'pase' ? '../pase/index.html?editor=1' : '../invitacion/index.html?tipo=' + quienVe + '&editor=1';
   }
 
   function enviarAlFrame() {
@@ -2808,15 +3072,19 @@
     $('#edCargando').innerHTML = '<div class="spinner"></div><span>Cargando la invitación…</span>';
     $('#edEditor').classList.add('hidden');
     try {
-      const [html, resp] = await Promise.all([
-        fetch('../invitacion/index.html', { cache: 'no-store' }).then(r => { if (!r.ok) throw new Error('No se pudo leer la invitación'); return r.text(); }),
+      const leer = (url, nombre) => fetch(url, { cache: 'no-store' }).then(r => { if (!r.ok) throw new Error('No se pudo leer ' + nombre); return r.text(); });
+      const [html, htmlPase, resp] = await Promise.all([
+        leer('../invitacion/index.html', 'la invitación'),
+        leer('../pase/index.html', 'el pase'),
         fetch(GAS_URL + '?tipo=textos').then(r => r.json())
       ]);
       if (!resp || !resp.ok) throw new Error('No se pudieron leer los textos guardados');
-      catalogoTarjeta = leerCatalogoTarjeta(html);
-      if (!catalogoTarjeta.length) throw new Error('No se encontraron textos en la invitación');
+      catalogoInvitacion = leerCatalogoTarjeta(html);
+      catalogoPase = leerCatalogoTarjeta(htmlPase);
+      if (!catalogoInvitacion.length) throw new Error('No se encontraron textos en la invitación');
+      catalogoTarjeta = quienVe === 'pase' ? catalogoPase : catalogoInvitacion;
       porClave.clear();
-      catalogoTarjeta.forEach(it => porClave.set(it.clave, it));
+      catalogoInvitacion.concat(catalogoPase).forEach(it => porClave.set(it.clave, it));
       textosGuardados = resp.textos || {};
       borrador = copia(textosGuardados);
       historial.length = 0;
@@ -3294,6 +3562,36 @@
       estado.textContent = 'No se pudo cambiar: ' + err.message;
     } finally {
       btn.disabled = false;
+    }
+  });
+
+  // ---------- SISTEMA: clave de la puerta ----------
+
+  $('#puertaLink').href = new URL('../puerta/', location.href).href;
+  async function cargarEstadoPuerta() {
+    try {
+      const d = await gas('adminEstadoPuerta');
+      $('#puertaEstado').textContent = d.tieneClave ? 'Ya hay una clave puesta.' : 'Todavía no tiene clave.';
+    } catch (err) {}
+  }
+  $('#puertaForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const nueva = $('#puertaNueva').value.trim();
+    const msj = $('#puertaMsj');
+    msj.style.color = 'var(--danger-dark)';
+    if (!/^\d{4}$/.test(nueva)) { msj.textContent = 'Tienen que ser 4 números.'; return; }
+    if (nueva === claveActual) { msj.textContent = 'Tiene que ser distinta de la clave del panel.'; return; }
+    $('#puertaBtn').disabled = true;
+    try {
+      await gas('adminCambiarClavePuerta', { nueva });
+      $('#puertaForm').reset();
+      msj.style.color = '';
+      msj.textContent = 'Listo. Pasásela a quien esté en la puerta.';
+      cargarEstadoPuerta();
+    } catch (err) {
+      msj.textContent = 'No se pudo: ' + err.message;
+    } finally {
+      $('#puertaBtn').disabled = false;
     }
   });
 

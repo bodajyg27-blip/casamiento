@@ -369,3 +369,11 @@ Varias imágenes provistas por el usuario venían con fondos que no eran transpa
 - Al migrar a D1 las canciones quedaron sin vista: antes se leían en el Sheet. Ahora están en Contenido → Canciones.
 - Las repetidas se agrupan (sin distinguir mayúsculas, acentos ni signos) con «×N». Hay buscador, «Copiar» (una por línea), «Exportar» (CSV) y borrar (borra todas las copias).
 - `GET /api?tipo=canciones` ya no es público: la lista sale de `adminListarCanciones` (con clave). Borrar: `adminBorrarCanciones {ids}`.
+
+## Grupos familiares, menores y pases de ingreso con QR (2026-12-03)
+
+- Migración `0004_pases.sql`: tabla `grupos (id, nombre, codigo)`, columnas `invitados.grupo_id` y `invitados.menor`, tabla `ingresos (invitado_id, fecha)`.
+- **Admin → Invitados → Grupos y pases:** armar grupos (integrantes y quién es menor), «Enviar pase» (WhatsApp con link), «Copiar link», «Ver», «Copiar links» de todos, link nuevo (invalida el anterior) y «Pase solo» para confirmados sin grupo. En la lista de personas se ve el grupo y la marca «menor».
+- **Invitación:** un menor de un grupo con mayores no se confirma solo («Lo confirma un mayor de tu familia»). Al elegir a un mayor aparece «También confirmás a:» con los menores de su grupo.
+- **Pase (`pase/?c=<codigo>`):** QR a esa misma dirección y lista de los confirmados del grupo. Textos editables en Tarjeta → Pase (incluido el mensaje de WhatsApp, `pase.whatsapp`, con {grupo} y {link}).
+- **Rol puerta:** clave propia de 4 números (Sistema → Clave de la puerta; distinta de la del panel y sin acceso al panel). En `puerta/` se entra con esa clave: contador de ingresos y búsqueda por nombre. Con la clave guardada en el navegador, al escanear un QR con la cámara el pase muestra «Ingresa» / «Deshacer» por persona y «Marcar ingreso de todos».
