@@ -212,6 +212,15 @@
   .grupo-item .miembros .si { color: var(--olive); font-weight: 600; }
   .grupo-item .acc { display: flex; gap: 8px; flex-wrap: wrap; }
   .grupo-item .acc .btn { padding: 5px 12px; font-size: 15px; text-decoration: none; }
+  .menu-fila { padding: 10px 0; border-top: 1px solid var(--border); }
+  .menu-fila:first-child { border-top: none; padding-top: 2px; }
+  .menu-l1, .menu-l2 { display: flex; align-items: center; gap: 6px; }
+  .menu-l2 { margin-top: 6px; }
+  .menu-fila input { flex: 1; min-width: 0; padding: 9px 11px; border: 1px solid var(--border); border-radius: 10px; background: #fff; outline: none; font: inherit; }
+  .menu-fila input:focus { border-color: var(--olive); }
+  .menu-fila .chip { padding: 5px 10px; font-size: 14px; }
+  .menu-fila .cuantos { font-size: 14px; color: var(--muted); }
+  .menu-fila .mini:disabled { opacity: .3; }
   .miembro { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--border); }
   .miembro:first-child { border-top: none; }
   .miembro .grow { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -515,7 +524,7 @@
           <div class="bar"><span id="rBarra" style="width:0"></span></div>
         </div>
 
-        <div class="seg" id="segInv" style="margin-bottom:12px"><button class="on" data-v="personas">Personas</button><button data-v="grupos">Grupos y pases</button></div>
+        <div class="seg" id="segInv" style="margin-bottom:12px"><button class="on" data-v="personas">Personas</button><button data-v="grupos">Grupos y pases</button><button data-v="menus">Menús</button></div>
         <div id="inv-personas">
         <div class="buscador"><i data-i="search"></i><input id="buscar" type="search" placeholder="Buscar por nombre…" autocomplete="off"></div>
         <div class="chips" id="filtros">
@@ -529,6 +538,16 @@
         <div class="lista-cab"><span id="contador"></span><span class="row" style="gap:8px"><button class="btn ghost" style="padding:3px 12px" id="btnImportar"><i data-i="upload" style="width:16px;height:16px"></i>Importar</button><input type="file" id="importarCsv" accept=".csv,text/csv,text/plain" class="hidden"><button class="btn ghost" style="padding:3px 12px" id="btnExportar"><i data-i="download" style="width:16px;height:16px"></i>Exportar</button><button class="btn" style="padding:3px 14px" id="btnNuevo"><i data-i="plus" style="width:16px;height:16px"></i>Agregar</button></span></div>
         <div id="invCargando" class="cargando"><div class="spinner"></div><span>Cargando invitados…</span></div>
         <div id="listaInvitados"></div>
+        </div>
+
+        <!-- Opciones de menú que elige cada invitado al confirmar -->
+        <div id="inv-menus" class="hidden">
+          <div class="small muted" style="margin:0 4px 10px">Las opciones que elige cada persona al confirmar. Las de «Solo menores» se les ofrecen únicamente a los menores. Debajo, cuántos confirmados eligieron cada una.</div>
+          <div class="card">
+            <div id="listaMenus"></div>
+            <button class="btn ghost" style="margin-top:10px;padding:5px 14px" id="btnMenuAgregar"><i data-i="plus" style="width:16px;height:16px"></i>Agregar opción</button>
+          </div>
+          <button class="btn" style="width:100%" id="btnMenusGuardar" disabled>Guardar cambios</button>
         </div>
 
         <!-- Grupos familiares: un pase con QR por grupo (pase/?c=...) -->
@@ -1333,10 +1352,17 @@
 
   // ---------- INVITADOS ----------
 
-  // Las mismas opciones de menú que ofrece la confirmación de la invitación
-  // (invitacion/index.html): una por persona, guardada en «restricciones».
-  // Si hay otra (de antes), también se muestra para poder quitarla.
-  const RESTRICCIONES = ['Menú estándar', 'Sin TACC', 'Vegetariano', 'Vegano', 'Infantil'];
+  // Opciones de menú (Invitados → Menús): las mismas que ofrece la
+  // confirmación de la invitación. Una por persona, guardada en
+  // «restricciones». Si alguien tiene otra (borrada), también se muestra
+  // para poder quitarla.
+  let menus = [
+    { nombre: 'Menú estándar', soloMenores: false }, { nombre: 'Sin TACC', soloMenores: false },
+    { nombre: 'Vegetariano', soloMenores: false }, { nombre: 'Vegano', soloMenores: false },
+    { nombre: 'Infantil', soloMenores: true }
+  ];
+  // La opción de siempre (la primera para mayores): «Menú especial» es cualquier otra.
+  const menuComun = () => (menus.find(m => !m.soloMenores) || menus[0] || {}).nombre;
   const TIPOS = ['Familiar', 'Invitado'];
   // Valores de la columna "Pagado" del Sheet (menú desplegable de allá).
   const PAGO_OPCIONES = ['SI', 'NO', 'AUN NO CONFIRMADO'];
@@ -1353,7 +1379,9 @@
   async function cargarInvitados() {
     $('#invCargando').classList.remove('hidden');
     try {
-      const [data, dg] = await Promise.all([gas('adminListarInvitados'), gas('adminListarGrupos')]);
+      const [data, dg, dm] = await Promise.all([gas('adminListarInvitados'), gas('adminListarGrupos'),
+        fetch(GAS_URL + '?tipo=menus').then(r => r.json()).catch(() => null)]);
+      if (dm && dm.ok && Array.isArray(dm.menus) && dm.menus.length) menus = dm.menus;
       invitados = data.invitados.sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
       grupos = dg.grupos;
       grupoPorId.clear();
@@ -1363,6 +1391,7 @@
       $('#invCargando').classList.add('hidden');
       pintarInvitados();
       pintarGrupos();
+      if (vistaInv === 'menus' && !menusCambiados) pintarMenus();
     } catch (err) {
       $('#invCargando').innerHTML = '<span>No pudimos cargar los invitados: ' + esc(err.message) + '</span>';
     }
@@ -1384,7 +1413,7 @@
       if (textoBusqueda && !norm(i.nombre).includes(norm(textoBusqueda))) return false;
       if (filtro === 'conf') return i.confirmado;
       if (filtro === 'pend') return !i.confirmado;
-      if (filtro === 'restr') return i.restricciones.some(r => r !== 'Menú estándar') || i.detalle;
+      if (filtro === 'restr') return i.restricciones.some(r => r !== menuComun()) || i.detalle;
       if (filtro === 'Familiar' || filtro === 'Invitado') return i.tipo === filtro;
       return true;
     });
@@ -1464,8 +1493,9 @@
     $('#iConf').classList.toggle('on', formConf);
     $$('#iTipo button').forEach(b => b.classList.toggle('on', b.dataset.v === formTipo));
     // «Infantil» solo para menores (o si ya lo tiene elegido, para poder quitarlo).
-    const opciones = RESTRICCIONES.filter(r => r !== 'Infantil' || (editando && editando.menor) || formRestr.includes(r))
-      .concat(formRestr.filter(r => !RESTRICCIONES.includes(r)));
+    const nombresMenu = menus.map(m => m.nombre);
+    const opciones = menus.filter(m => !m.soloMenores || (editando && editando.menor) || formRestr.includes(m.nombre)).map(m => m.nombre)
+      .concat(formRestr.filter(r => !nombresMenu.includes(r)));
     $('#iRestr').innerHTML = opciones.map(r => `<button class="chip ${formRestr.includes(r) ? 'on' : ''}" data-r="${esc(r)}">${esc(r)}</button>`).join('');
   }
 
@@ -1598,7 +1628,76 @@
     $$('#segInv button').forEach(x => x.classList.toggle('on', x === b));
     $('#inv-personas').classList.toggle('hidden', vistaInv !== 'personas');
     $('#inv-grupos').classList.toggle('hidden', vistaInv !== 'grupos');
+    $('#inv-menus').classList.toggle('hidden', vistaInv !== 'menus');
+    if (vistaInv === 'menus') pintarMenus();
     $('#fabInvitado').classList.toggle('hidden', vistaInv !== 'personas');
+  });
+
+  // ---------- Menús ----------
+  // edMenus: copia en edición; «orig» es el nombre guardado (para renombrar
+  // a los que ya lo eligieron). Nada se guarda hasta tocar «Guardar cambios».
+  let edMenus = null, menusCambiados = false;
+  function pintarMenus() {
+    if (!edMenus || !menusCambiados) edMenus = menus.map(m => ({ nombre: m.nombre, soloMenores: !!m.soloMenores, orig: m.nombre }));
+    const cuenta = {};
+    invitados.forEach(i => { if (i.confirmado) i.restricciones.forEach(r => { cuenta[r] = (cuenta[r] || 0) + 1; }); });
+    $('#listaMenus').innerHTML = edMenus.map((m, k) => `
+      <div class="menu-fila">
+        <div class="menu-l1">
+          <input value="${esc(m.nombre)}" maxlength="40" data-k="${k}" aria-label="Nombre de la opción" placeholder="Nombre de la opción">
+          <button class="mini" data-subir="${k}" aria-label="Subir" ${k ? '' : 'disabled'}>${icono('chevron').replace('class="i"', 'class="i" style="transform:rotate(-90deg)"')}</button>
+          <button class="mini" data-borrar="${k}" aria-label="Borrar">${icono('x')}</button>
+        </div>
+        <div class="menu-l2">
+          <button class="chip ${m.soloMenores ? 'on' : ''}" data-solo="${k}">Solo menores</button>
+          <span class="cuantos">${m.orig && cuenta[m.orig] ? cuenta[m.orig] + (cuenta[m.orig] === 1 ? ' confirmado la eligió' : ' confirmados la eligieron') : ''}</span>
+        </div>
+      </div>`).join('');
+    $('#btnMenusGuardar').disabled = !menusCambiados;
+  }
+  function menusEditados() { menusCambiados = true; $('#btnMenusGuardar').disabled = false; }
+  $('#listaMenus').addEventListener('input', e => {
+    const k = e.target.dataset.k;
+    if (k == null) return;
+    edMenus[Number(k)].nombre = e.target.value;
+    menusEditados();
+  });
+  $('#listaMenus').addEventListener('click', async e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.solo) { const m = edMenus[Number(b.dataset.solo)]; m.soloMenores = !m.soloMenores; }
+    else if (b.dataset.subir) { const k = Number(b.dataset.subir); [edMenus[k - 1], edMenus[k]] = [edMenus[k], edMenus[k - 1]]; }
+    else if (b.dataset.borrar) {
+      const m = edMenus[Number(b.dataset.borrar)];
+      const n = m.orig ? invitados.filter(i => i.restricciones.includes(m.orig)).length : 0;
+      if (n && !(await confirmar('¿Borrar «' + m.orig + '»?', n + (n === 1 ? ' persona la eligió y la conserva' : ' personas la eligieron y la conservan') + ' (se ve en su ficha), pero ya no se ofrece al confirmar.', 'Borrar'))) return;
+      edMenus.splice(Number(b.dataset.borrar), 1);
+    } else return;
+    menusEditados();
+    pintarMenus();
+  });
+  $('#btnMenuAgregar').addEventListener('click', () => {
+    edMenus.push({ nombre: '', soloMenores: false, orig: null });
+    menusEditados();
+    pintarMenus();
+    const inputs = $$('#listaMenus input');
+    inputs[inputs.length - 1].focus();
+  });
+  $('#btnMenusGuardar').addEventListener('click', async () => {
+    const lista = edMenus.map(m => ({ nombre: m.nombre.trim(), soloMenores: m.soloMenores })).filter(m => m.nombre);
+    const renombres = edMenus.filter(m => m.orig && m.nombre.trim() && m.nombre.trim() !== m.orig).map(m => ({ de: m.orig, a: m.nombre.trim() }));
+    const b = $('#btnMenusGuardar');
+    b.disabled = true;
+    try {
+      const d = await gas('adminGuardarMenus', { menus: lista, renombres });
+      menus = d.menus;
+      menusCambiados = false;
+      toast(d.cambiados ? `Guardado: ${d.cambiados} ${d.cambiados === 1 ? 'persona pasó' : 'personas pasaron'} al nombre nuevo` : 'Menús guardados');
+      if (d.cambiados) cargarInvitados(); else pintarMenus();
+    } catch (err) {
+      b.disabled = false;
+      toast('No se pudo guardar: ' + err.message);
+    }
   });
 
   function pintarGrupos() {

@@ -119,6 +119,54 @@ function noAutorizado(r, v) {
   return r({ ok: false, error: v && v.bloqueado ? 'Demasiados intentos: esperá 10 minutos' : 'No autorizado' });
 }
 
+// ---------- Menús ----------
+// Las opciones que elige cada invitado al confirmar (como en Convite). Se
+// editan desde el admin (Invitados → Menús) y quedan en config.Menus.
+// soloMenores: solo se ofrece a los menores (p. ej. «Infantil»).
+const MENUS_POR_DEFECTO = [
+  { nombre: 'Menú estándar', soloMenores: false },
+  { nombre: 'Sin TACC', soloMenores: false },
+  { nombre: 'Vegetariano', soloMenores: false },
+  { nombre: 'Vegano', soloMenores: false },
+  { nombre: 'Infantil', soloMenores: true }
+];
+const MENUS_MAX = 15;
+
+async function getMenus(env) {
+  try {
+    const m = JSON.parse(await leerConfig(env, 'Menus'));
+    if (Array.isArray(m) && m.length) return m;
+  } catch (err) {}
+  return MENUS_POR_DEFECTO;
+}
+
+// params.menus: [{ nombre, soloMenores }]; params.renombres: [{ de, a }],
+// para pasar a los que ya eligieron una opción al nombre nuevo.
+async function adminGuardarMenus(env, params) {
+  if (!Array.isArray(params.menus)) return { ok: false, error: 'Faltan las opciones' };
+  const menus = params.menus.map(m => ({
+    nombre: String((m && m.nombre) || '').replace(/[,\s]+/g, ' ').trim().slice(0, 40),
+    soloMenores: !!(m && m.soloMenores)
+  })).filter(m => m.nombre);
+  if (!menus.length) return { ok: false, error: 'Tiene que haber al menos una opción' };
+  if (menus.length > MENUS_MAX) return { ok: false, error: 'Como máximo ' + MENUS_MAX + ' opciones' };
+  const vistos = new Set();
+  for (const m of menus) {
+    const k = normalizarTexto(m.nombre);
+    if (vistos.has(k)) return { ok: false, error: 'La opción «' + m.nombre + '» está repetida' };
+    vistos.add(k);
+  }
+  if (!menus.some(m => !m.soloMenores)) return { ok: false, error: 'Tiene que haber al menos una opción para mayores' };
+  const nombres = new Set(menus.map(m => m.nombre));
+  const renombres = (Array.isArray(params.renombres) ? params.renombres : [])
+    .map(r => ({ de: String((r && r.de) || '').trim(), a: String((r && r.a) || '').replace(/[,\s]+/g, ' ').trim().slice(0, 40) }))
+    .filter(r => r.de && r.a && r.de !== r.a && nombres.has(r.a)).slice(0, MENUS_MAX);
+  const res = await env.DB.batch([guardarConfig(env, 'Menus', JSON.stringify(menus))].concat(
+    renombres.map(r => env.DB.prepare('UPDATE invitados SET restricciones = ? WHERE restricciones = ?').bind(r.a, r.de))));
+  const cambiados = res.slice(1).reduce((t, x) => t + x.meta.changes, 0);
+  return { ok: true, menus, cambiados };
+}
+
 // ---------- Invitados ----------
 
 async function listaPublica(env) {
@@ -574,6 +622,7 @@ export async function manejarApi(request, env, url, responder) {
     }
     if (tipo === 'buscarInvitado') return r(await buscarInvitado(env, p.get('q')));
     if (tipo === 'textos') return r(await getTextos(env));
+    if (tipo === 'menus') return r({ ok: true, menus: await getMenus(env) });
     if (tipo === 'familiaDe' || tipo === 'menoresDe') return r(await familiaDe(env, p.get('nombre')));
     if (tipo === 'pase') return r(await getPase(env, p.get('c')));
     // La lista completa solo con la clave de admin.
@@ -626,6 +675,7 @@ export async function manejarApi(request, env, url, responder) {
     adminGuardarRegalo: () => adminGuardarRegalo(env, params),
     adminGuardarTextos: () => adminGuardarTextos(env, params),
     adminListarCanciones: () => adminListarCanciones(env),
+    adminGuardarMenus: () => adminGuardarMenus(env, params),
     adminListarGrupos: () => adminListarGrupos(env),
     adminGuardarGrupo: () => adminGuardarGrupo(env, params),
     adminBorrarGrupo: () => adminBorrarGrupo(env, params),

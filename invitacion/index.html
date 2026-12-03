@@ -1592,11 +1592,19 @@
     }, 350);
   }
 
-  // Opciones de menú (las mismas que Convite). Se guardan en «restricciones».
-  // «Infantil» solo se ofrece a los menores.
-  const MENUS = ['Menú estándar', 'Sin TACC', 'Vegetariano', 'Vegano', 'Infantil'];
-  const INFANTIL = 'Infantil';
-  const menusPara = p => MENUS.filter(m => m !== INFANTIL || p.menor);
+  // Opciones de menú: se editan en el admin (Invitados → Menús) y se guardan
+  // en «restricciones». Las «solo menores» (p. ej. Infantil) no se les
+  // ofrecen a los mayores. Esta lista es la de respaldo si no responde.
+  let MENUS = [
+    { nombre: 'Menú estándar' }, { nombre: 'Sin TACC' }, { nombre: 'Vegetariano' },
+    { nombre: 'Vegano' }, { nombre: 'Infantil', soloMenores: true }
+  ];
+  const menusPara = p => MENUS.filter(m => !m.soloMenores || p.menor).map(m => m.nombre);
+  // Lo que viene elegido: a los menores, la primera «solo menores».
+  const menuInicial = menor => ((menor && MENUS.find(m => m.soloMenores)) || MENUS.find(m => !m.soloMenores) || MENUS[0]).nombre;
+  fetch(GAS_URL + '?tipo=menus').then(r => r.json()).then(d => {
+    if (d && d.ok && Array.isArray(d.menus) && d.menus.length) MENUS = d.menus;
+  }).catch(() => {});
   // Quien confirma va primero; después el resto de su grupo familiar.
   let personasRsvp = [];
 
@@ -1612,7 +1620,7 @@
       pintarRegalo();
     }
     const menor = !!(guest && guest.menor);   // un menor sin mayores en su grupo confirma solo
-    personasRsvp = [{ nombre, yo: true, menor, confirmado: !!(guest && guest.confirmado), va: true, menu: menor ? INFANTIL : MENUS[0], detalle: '' }];
+    personasRsvp = [{ nombre, yo: true, menor, confirmado: !!(guest && guest.confirmado), va: true, menu: menuInicial(menor), detalle: '' }];
     pintarPersonasRsvp();
     document.getElementById('restrictionPanel').style.display = 'block';
     cargarFamilia(nombre);
@@ -1627,7 +1635,7 @@
       if (selectedGuestName !== nombre || !d || !Array.isArray(d.familia) || !d.familia.length) return;
       personasRsvp = personasRsvp.slice(0, 1).concat(d.familia.map(f => ({
         nombre: f.nombre, menor: f.menor, confirmado: f.confirmado, va: true,
-        menu: f.confirmado ? (f.menu || '') : f.menor ? INFANTIL : MENUS[0], detalle: ''
+        menu: f.confirmado ? (f.menu || '') : menuInicial(f.menor), detalle: ''
       })));
       pintarPersonasRsvp();
     } catch (err) {

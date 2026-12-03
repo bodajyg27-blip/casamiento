@@ -384,3 +384,9 @@ Varias imágenes provistas por el usuario venían con fondos que no eran transpa
 - Menú (como Convite): Menú estándar, Sin TACC, Vegetariano, Vegano, Infantil. Reemplaza Celiaquía/Diabetes/Intolerancia/Otros.
 - Worker: `GET ?tipo=familiaDe` (alias `menoresDe`); `confirmar` acepta `menu`, `detalle` y `familia: [{nombre, menu, detalle}]`.
 - Admin: el menú es de una sola opción, filtro «Menú especial», CSV con columnas Menú y Aclaración.
+
+## Menús editables (2026-12-03) — publicado
+- Admin → Invitados → **Menús**: agregar, renombrar, subir, borrar y marcar «Solo menores». Debajo de cada opción, cuántos confirmados la eligieron. Se guarda con «Guardar cambios».
+- Worker: `GET ?tipo=menus` (público) y `adminGuardarMenus { menus, renombres }`, en `config.Menus`. Sin fila, usa los de siempre (Menú estándar, Sin TACC, Vegetariano, Vegano, Infantil solo menores).
+- Renombrar pasa a los que ya la eligieron al nombre nuevo. Borrar no les quita la opción elegida: se sigue viendo en su ficha.
+- La invitación lee las opciones al cargar; a los menores les preselecciona la primera «solo menores» y a los mayores la primera de las demás. «Menú especial» en el admin es cualquier opción distinta de esa primera.
