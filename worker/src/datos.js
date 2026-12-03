@@ -139,7 +139,10 @@ async function buscarInvitado(env, q) {
 }
 
 // Los menores de un grupo con mayores no se confirman solos: los confirma
-// un mayor de su grupo (params.menores, con sus nombres).
+// un mayor de su grupo. Un mayor confirma también a cualquier otro
+// integrante de su grupo (params.familia: [{ nombre, menu, detalle }]).
+// El menú se guarda en «restricciones» y la aclaración en «detalle».
+const menuDe = v => Array.isArray(v) ? v.map(String).join(', ').slice(0, 300) : String(v || '').slice(0, 300);
 async function confirmarInvitado(env, params) {
   const nombre = normalizarTexto(params.nombre);
   if (!nombre) return { success: false };
@@ -149,7 +152,7 @@ async function confirmarInvitado(env, params) {
     const mayores = await env.DB.prepare('SELECT COUNT(*) AS n FROM invitados WHERE grupo_id = ? AND menor = 0').bind(quien.grupo_id).first();
     if (mayores.n > 0) return { success: false, porFamilia: true };
   }
-  const restricciones = Array.isArray(params.restricciones) ? params.restricciones.map(String).join(', ').slice(0, 300) : '';
+  const restricciones = menuDe(params.menu != null ? params.menu : params.restricciones);
   const detalle = String(params.detalle || '').slice(0, 500);
   // Un solo UPDATE: no hace falta candado. "Pagado" pasa de AUN NO
   // CONFIRMADO (o vacío) a NO; un SI o NO que ya estuviera no se toca.
@@ -158,28 +161,39 @@ async function confirmarInvitado(env, params) {
        pago = CASE WHEN pago = '' OR pago = ? THEN 'NO' ELSE pago END
      WHERE nombre_norm = ?`
   ).bind(new Date().toISOString(), restricciones, detalle, PAGO_POR_DEFECTO, nombre).run();
-  let menores = 0;
-  const pedidos = Array.isArray(params.menores) ? params.menores.map(normalizarTexto).filter(Boolean).slice(0, 30) : [];
+  // params.menores (solo nombres) es lo que mandaba la versión anterior de la página.
+  const pedidos = (Array.isArray(params.familia) ? params.familia
+    : Array.isArray(params.menores) ? params.menores.map(n => ({ nombre: n })) : [])
+    .filter(f => f && typeof f === 'object')
+    .map(f => ({ norm: normalizarTexto(f.nombre), menu: menuDe(f.menu), detalle: String(f.detalle || '').slice(0, 500) }))
+    .filter(f => f.norm && f.norm !== nombre).slice(0, 30);
+  let familia = 0;
   if (r.meta.changes > 0 && quien.menor === 0 && quien.grupo_id != null && pedidos.length) {
-    // Solo menores de SU grupo y que todavía no confirmaron (confirmar no se deshace).
+    // Solo integrantes de SU grupo que todavía no confirmaron (confirmar no se deshace).
     const ahora = new Date().toISOString();
-    const res = await env.DB.batch(pedidos.map(n => env.DB.prepare(
-      `UPDATE invitados SET confirmado = 1, fecha_confirmacion = ?,
+    const res = await env.DB.batch(pedidos.map(f => env.DB.prepare(
+      `UPDATE invitados SET confirmado = 1, fecha_confirmacion = ?, restricciones = ?, detalle = ?,
          pago = CASE WHEN pago = '' OR pago = ? THEN 'NO' ELSE pago END
-       WHERE nombre_norm = ? AND grupo_id = ? AND menor = 1 AND confirmado = 0`
-    ).bind(ahora, PAGO_POR_DEFECTO, n, quien.grupo_id)));
-    menores = res.reduce((t, x) => t + x.meta.changes, 0);
+       WHERE nombre_norm = ? AND grupo_id = ? AND confirmado = 0`
+    ).bind(ahora, f.menu, f.detalle, PAGO_POR_DEFECTO, f.norm, quien.grupo_id)));
+    familia = res.reduce((t, x) => t + x.meta.changes, 0);
   }
-  return { success: r.meta.changes > 0, menores };
+  return { success: r.meta.changes > 0, familia, menores: familia };
 }
 
-// Los menores del grupo de un mayor (para confirmar por ellos).
-async function menoresDe(env, nombre) {
-  const quien = await env.DB.prepare('SELECT grupo_id, menor FROM invitados WHERE nombre_norm = ?').bind(normalizarTexto(nombre)).first();
-  if (!quien || quien.menor === 1 || quien.grupo_id == null) return { menores: [] };
-  const { results } = await env.DB.prepare('SELECT nombre, confirmado FROM invitados WHERE grupo_id = ? AND menor = 1 ORDER BY nombre')
-    .bind(quien.grupo_id).all();
-  return { menores: results.map(m => ({ nombre: m.nombre, confirmado: m.confirmado === 1 })) };
+// El resto del grupo de un mayor (para confirmar por ellos). Un menor no
+// confirma por nadie.
+async function familiaDe(env, nombre) {
+  const norm = normalizarTexto(nombre);
+  const quien = await env.DB.prepare('SELECT grupo_id, menor FROM invitados WHERE nombre_norm = ?').bind(norm).first();
+  if (!quien || quien.menor === 1 || quien.grupo_id == null) return { familia: [], menores: [] };
+  const { results } = await env.DB.prepare(
+    'SELECT nombre, menor, confirmado, restricciones FROM invitados WHERE grupo_id = ? AND nombre_norm != ? ORDER BY menor, nombre'
+  ).bind(quien.grupo_id, norm).all();
+  // A los que ya confirmaron se les muestra el menú elegido (solo a su familia).
+  const familia = results.map(m => ({ nombre: m.nombre, menor: m.menor === 1, confirmado: m.confirmado === 1,
+    menu: m.confirmado === 1 ? (m.restricciones || '') : '' }));
+  return { familia, menores: familia.filter(m => m.menor) };
 }
 
 async function adminListarInvitados(env) {
@@ -560,7 +574,7 @@ export async function manejarApi(request, env, url, responder) {
     }
     if (tipo === 'buscarInvitado') return r(await buscarInvitado(env, p.get('q')));
     if (tipo === 'textos') return r(await getTextos(env));
-    if (tipo === 'menoresDe') return r(await menoresDe(env, p.get('nombre')));
+    if (tipo === 'familiaDe' || tipo === 'menoresDe') return r(await familiaDe(env, p.get('nombre')));
     if (tipo === 'pase') return r(await getPase(env, p.get('c')));
     // La lista completa solo con la clave de admin.
     if (!(await claveValida(env, p.get('clave'), ip))) return r([]);

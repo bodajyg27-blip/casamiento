@@ -761,10 +761,25 @@
     accent-color: #4b5320;
   }
   .detail-field { margin-top: 10px; }
-  /* Menores del grupo: un mayor confirma por ellos. */
-  .menores-panel { margin: 16px 0 4px; }
-  .menores-panel .restriction-options { flex-direction: column; gap: 8px; }
-  .card-fondo .menores-panel .section-sub { color: #f2f1de; }
+  /* Una tarjeta por persona: quien confirma y el resto de su grupo familiar
+     (un mayor confirma por todos). Cada uno elige su menú. */
+  .rsvp-persona { background: rgba(246,245,230,.1); border: 1px solid rgba(246,245,230,.25); border-radius: 14px; padding: 14px 14px 12px; margin-bottom: 12px; color: #f2f1de; transition: opacity .2s; }
+  .rsvp-persona.no { opacity: .6; }
+  .rsvp-persona.no .menu-chips, .rsvp-persona.no .rsvp-nota { display: none; }
+  .rsvp-cab { display: flex; align-items: center; justify-content: space-between; gap: 6px 10px; flex-wrap: wrap; }
+  .rsvp-cab .selected-name { margin: 0; color: #f2f1de; line-height: 1.1; }
+  .rsvp-tag { font-family: 'Special Elite', 'Courier New', monospace; font-size: 12px; color: #3a3924; background: #e4e1b6; border-radius: 10px; padding: 2px 8px; }
+  .rsvp-sw { display: flex; background: rgba(0,0,0,.18); border-radius: 18px; padding: 3px; }
+  .rsvp-sw button { border: 0; background: none; color: #f2f1de; font: inherit; font-size: 16px; padding: 4px 12px; border-radius: 15px; cursor: pointer; }
+  .rsvp-sw button.on { background: #f6f5e6; color: #4b5320; font-weight: 600; }
+  .menu-chips { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 12px; }
+  .menu-chips button { border: 1px solid rgba(246,245,230,.55); background: transparent; color: #f2f1de; border-radius: 18px; padding: 6px 13px; font: inherit; font-size: 17px; cursor: pointer; }
+  .menu-chips button.on { background: #f6f5e6; color: #4b5320; border-color: #f6f5e6; font-weight: 600; }
+  .rsvp-nota { margin-top: 10px; }
+  .rsvp-nota summary { cursor: pointer; color: #d6d8ba; font-size: 16px; list-style: none; }
+  .rsvp-nota summary::-webkit-details-marker { display: none; }
+  .rsvp-nota input { margin-top: 8px; }
+  .rsvp-hecho { font-size: 16px; color: #d6d8ba; margin-top: 4px; }
   .guest-item.por-familia { opacity: .75; }
   .restriction-panel .btn { display: block; width: 100%; text-align: center; }
 
@@ -1030,21 +1045,8 @@
 
       <div class="restriction-panel" id="restrictionPanel" style="display:none;">
         <div class="divider"></div>
-        <div class="selected-name" id="selectedName"></div>
-        <div class="section-sub" data-t="rsvp.restricciones" data-tl="Pregunta de restricciones alimentarias">¿Tenés alguna restricción alimentaria?</div>
-        <div class="restriction-options">
-          <label><input type="checkbox" value="Celiaquía" class="restriction-check"> Celiaquía</label>
-          <label><input type="checkbox" value="Diabetes" class="restriction-check"> Diabetes</label>
-          <label><input type="checkbox" value="Vegetariano" class="restriction-check"> Vegetariano</label>
-          <label><input type="checkbox" value="Intolerancia" class="restriction-check" onchange="toggleDetailField('intolerancia', this)"> Intolerancia</label>
-          <label><input type="checkbox" value="Otros" class="restriction-check" onchange="toggleDetailField('otros', this)"> Otros</label>
-        </div>
-        <input type="text" id="intoleranciaDetail" class="detail-field" placeholder="¿A qué sos intolerante?" data-tp="rsvp.ph_intolerancia" data-tl="Campo: intolerancia" style="display:none;">
-        <input type="text" id="otrosDetail" class="detail-field" placeholder="Especificá tu restricción..." data-tp="rsvp.ph_otros" data-tl="Campo: otra restricción" style="display:none;">
-        <div class="menores-panel" id="menoresPanel" style="display:none;">
-          <div class="section-sub" data-t="rsvp.menores" data-tl="Título de los menores a cargo">También confirmás a:</div>
-          <div class="restriction-options" id="menoresLista"></div>
-        </div>
+        <div class="section-sub" data-t="rsvp.menu" data-tl="Pregunta del menú">¿Quiénes vienen y qué menú prefieren?</div>
+        <div id="personasRsvp"></div>
         <button class="btn" id="confirmBtn" onclick="submitConfirmation()" data-t="rsvp.boton" data-tl="Botón de confirmar">Confirmar asistencia</button>
       </div>
     </div>
@@ -1105,6 +1107,34 @@
 
 <script type="application/json" id="catalogoMensajes">
 {
+ "msg.menor": {
+  "l": "Confirmar: etiqueta de menor",
+  "t": "menor"
+ },
+ "msg.viene": {
+  "l": "Confirmar: un familiar viene",
+  "t": "Viene"
+ },
+ "msg.no_viene": {
+  "l": "Confirmar: un familiar no viene",
+  "t": "No viene"
+ },
+ "msg.aclaraciones": {
+  "l": "Confirmar: abrir alergias o aclaraciones",
+  "t": "+ Alergias o aclaraciones"
+ },
+ "msg.ph_aclaracion": {
+  "l": "Confirmar: ejemplo de aclaración",
+  "t": "Ej.: alergia al maní"
+ },
+ "msg.familiar_confirmado": {
+  "l": "Confirmar: familiar que ya confirmó",
+  "t": "Ya confirmó"
+ },
+ "msg.confirmar_varios": {
+  "l": "Confirmar: botón con varias personas ({n} = cuántas)",
+  "t": "Confirmar a los {n}"
+ },
  "msg.carrusel_vacio": {
   "l": "Carrusel sin fotos",
   "t": "Pronto vamos a compartir fotos acá."
@@ -1557,6 +1587,11 @@
     }, 350);
   }
 
+  // Opciones de menú (las mismas que Convite). Se guardan en «restricciones».
+  const MENUS = ['Menú estándar', 'Sin TACC', 'Vegetariano', 'Vegano', 'Infantil'];
+  // Quien confirma va primero; después el resto de su grupo familiar.
+  let personasRsvp = [];
+
   function selectGuest(nombre) {
     selectedGuestName = nombre;
     document.getElementById('guestResults').innerHTML = '';
@@ -1568,63 +1603,79 @@
       tipoInvitacion = guest.tipo === 'Familiar' ? 'Familiar' : 'Invitado';
       pintarRegalo();
     }
-    document.getElementById('selectedName').textContent = nombre +
-      (guest && guest.confirmado ? ' — ' + msg('msg.ya_confirmado_linea') : '');
-
-    document.querySelectorAll('.restriction-check').forEach(c => c.checked = false);
-    document.getElementById('intoleranciaDetail').style.display = 'none';
-    document.getElementById('intoleranciaDetail').value = '';
-    document.getElementById('otrosDetail').style.display = 'none';
-    document.getElementById('otrosDetail').value = '';
-
-    const confirmBtn = document.getElementById('confirmBtn');
-    confirmBtn.textContent = textoDe('rsvp.boton');
-
+    personasRsvp = [{ nombre, yo: true, confirmado: !!(guest && guest.confirmado), va: true, menu: MENUS[0], detalle: '' }];
+    pintarPersonasRsvp();
     document.getElementById('restrictionPanel').style.display = 'block';
-    cargarMenores(nombre);
+    cargarFamilia(nombre);
   }
 
-  // Los menores del grupo familiar de quien confirma: se tildan para
-  // confirmarlos junto con él/ella. Los ya confirmados quedan fijos.
-  async function cargarMenores(nombre) {
-    const panel = document.getElementById('menoresPanel');
-    const lista = document.getElementById('menoresLista');
-    panel.style.display = 'none';
-    lista.innerHTML = '';
+  // El resto del grupo familiar de quien confirma (si es mayor): mayores y
+  // menores. Los menores vienen con «Infantil»; los que ya confirmaron, fijos.
+  async function cargarFamilia(nombre) {
     try {
-      const res = await fetch(GAS_URL + '?tipo=menoresDe&nombre=' + encodeURIComponent(nombre));
+      const res = await fetch(GAS_URL + '?tipo=familiaDe&nombre=' + encodeURIComponent(nombre));
       const d = await res.json();
-      if (selectedGuestName !== nombre || !d || !Array.isArray(d.menores) || !d.menores.length) return;
-      lista.innerHTML = d.menores.map(m => `<label><input type="checkbox" class="menor-check" value="${escHtml(m.nombre)}" ${m.confirmado ? 'checked disabled' : 'checked'}> ${escHtml(m.nombre)}${m.confirmado ? ' ✓' : ''}</label>`).join('');
-      panel.style.display = 'block';
+      if (selectedGuestName !== nombre || !d || !Array.isArray(d.familia) || !d.familia.length) return;
+      personasRsvp = personasRsvp.slice(0, 1).concat(d.familia.map(f => ({
+        nombre: f.nombre, menor: f.menor, confirmado: f.confirmado, va: true,
+        menu: f.confirmado ? (f.menu || '') : f.menor ? 'Infantil' : MENUS[0], detalle: ''
+      })));
+      pintarPersonasRsvp();
     } catch (err) {
-      console.error('No se pudieron cargar los menores', err);
+      console.error('No se pudo cargar la familia', err);
     }
   }
+
+  function pintarPersonasRsvp() {
+    const cont = document.getElementById('personasRsvp');
+    const abiertas = new Set(Array.from(cont.querySelectorAll('details[open]')).map(d => d.dataset.i));
+    cont.innerHTML = personasRsvp.map((p, i) => {
+      // Un familiar que ya confirmó no se toca desde acá.
+      const fijo = !p.yo && p.confirmado;
+      return `
+      <div class="rsvp-persona${p.va ? '' : ' no'}" data-i="${i}">
+        <div class="rsvp-cab">
+          <span class="selected-name">${escHtml(p.nombre)}</span>
+          ${p.menor ? `<span class="rsvp-tag">${escHtml(msg('msg.menor'))}</span>` : ''}
+          ${!p.yo && !fijo ? `<div class="rsvp-sw"><button type="button" class="${p.va ? 'on' : ''}" data-va="1">${escHtml(msg('msg.viene'))}</button><button type="button" class="${p.va ? '' : 'on'}" data-va="0">${escHtml(msg('msg.no_viene'))}</button></div>` : ''}
+        </div>
+        ${fijo ? `<div class="rsvp-hecho">✓ ${escHtml(msg('msg.familiar_confirmado'))}${p.menu ? ' · ' + escHtml(p.menu) : ''}</div>` : `
+        ${p.yo && p.confirmado ? `<div class="rsvp-hecho">✓ ${escHtml(msg('msg.ya_confirmado_linea'))}</div>` : ''}
+        <div class="menu-chips">${MENUS.map(m => `<button type="button" class="${m === p.menu ? 'on' : ''}" data-menu="${escHtml(m)}">${escHtml(m)}</button>`).join('')}</div>
+        <details class="rsvp-nota" data-i="${i}"${p.detalle || abiertas.has(String(i)) ? ' open' : ''}><summary>${escHtml(msg('msg.aclaraciones'))}</summary>
+          <input type="text" maxlength="200" data-detalle placeholder="${escHtml(msg('msg.ph_aclaracion'))}" value="${escHtml(p.detalle)}"></details>`}
+      </div>`;
+    }).join('');
+    const n = personasRsvp.filter(p => p.va && (p.yo || !p.confirmado)).length;
+    document.getElementById('confirmBtn').textContent = n > 1 ? msg('msg.confirmar_varios', { n }) : textoDe('rsvp.boton');
+  }
+
+  document.getElementById('personasRsvp').addEventListener('click', e => {
+    const card = e.target.closest('.rsvp-persona');
+    if (!card) return;
+    const p = personasRsvp[Number(card.dataset.i)];
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.menu) p.menu = b.dataset.menu;
+    else if (b.dataset.va) p.va = b.dataset.va === '1';
+    else return;
+    pintarPersonasRsvp();
+  });
+  document.getElementById('personasRsvp').addEventListener('input', e => {
+    if (!e.target.matches('[data-detalle]')) return;
+    personasRsvp[Number(e.target.closest('.rsvp-persona').dataset.i)].detalle = e.target.value;
+  });
 
   function hideRestrictionPanel() {
     selectedGuestName = null;
+    personasRsvp = [];
     document.getElementById('restrictionPanel').style.display = 'none';
-    document.getElementById('menoresPanel').style.display = 'none';
-  }
-
-  function toggleDetailField(which, checkbox) {
-    const field = document.getElementById(which + 'Detail');
-    field.style.display = checkbox.checked ? 'block' : 'none';
-    if (!checkbox.checked) field.value = '';
   }
 
   async function submitConfirmation() {
-    if (!selectedGuestName) return;
-
-    const restricciones = Array.from(document.querySelectorAll('.restriction-check:checked')).map(c => c.value);
-    let detalle = '';
-    if (restricciones.includes('Intolerancia')) {
-      detalle += 'Intolerancia: ' + document.getElementById('intoleranciaDetail').value.trim();
-    }
-    if (restricciones.includes('Otros')) {
-      detalle += (detalle ? ' | ' : '') + 'Otros: ' + document.getElementById('otrosDetail').value.trim();
-    }
+    if (!selectedGuestName || !personasRsvp.length) return;
+    const yo = personasRsvp[0];
+    const familia = personasRsvp.slice(1).filter(p => p.va && !p.confirmado);
 
     const btn = document.getElementById('confirmBtn');
     btn.textContent = msg('msg.confirmando');
@@ -1633,23 +1684,25 @@
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify({
-          nombre: selectedGuestName, restricciones, detalle,
-          menores: Array.from(document.querySelectorAll('.menor-check:checked:not(:disabled)')).map(c => c.value)
+          nombre: selectedGuestName, menu: yo.menu, detalle: yo.detalle.trim(),
+          familia: familia.map(p => ({ nombre: p.nombre, menu: p.menu, detalle: p.detalle.trim() }))
         })
       });
       const data = await res.json();
       if (data.success) {
-        btn.textContent = msg('msg.confirmado_boton');
         showToast(msg('msg.confirmado_aviso'));
         const g = guestList.find(g => g.nombre === selectedGuestName);
         if (g) g.confirmado = true;
-        document.querySelectorAll('.menor-check:checked').forEach(c => { c.disabled = true; });
+        yo.confirmado = true;
+        familia.forEach(p => { p.confirmado = true; });
+        pintarPersonasRsvp();
+        btn.textContent = msg('msg.confirmado_boton');
       } else {
-        btn.textContent = textoDe('rsvp.boton');
+        pintarPersonasRsvp();
         showToast(msg('msg.confirmar_reintentar'));
       }
     } catch (err) {
-      btn.textContent = textoDe('rsvp.boton');
+      pintarPersonasRsvp();
       showToast(msg('msg.error_conexion'));
     }
   }

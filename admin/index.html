@@ -524,7 +524,7 @@
           <button class="chip" data-f="pend">Pendientes</button>
           <button class="chip" data-f="Familiar">Familiares</button>
           <button class="chip" data-f="Invitado">Invitados</button>
-          <button class="chip" data-f="restr">Con restricciones</button>
+          <button class="chip" data-f="restr">Menú especial</button>
         </div>
         <div class="lista-cab"><span id="contador"></span><span class="row" style="gap:8px"><button class="btn ghost" style="padding:3px 12px" id="btnImportar"><i data-i="upload" style="width:16px;height:16px"></i>Importar</button><input type="file" id="importarCsv" accept=".csv,text/csv,text/plain" class="hidden"><button class="btn ghost" style="padding:3px 12px" id="btnExportar"><i data-i="download" style="width:16px;height:16px"></i>Exportar</button><button class="btn" style="padding:3px 14px" id="btnNuevo"><i data-i="plus" style="width:16px;height:16px"></i>Agregar</button></span></div>
         <div id="invCargando" class="cargando"><div class="spinner"></div><span>Cargando invitados…</span></div>
@@ -755,8 +755,8 @@
       <div class="campo" style="margin-top:2px"><label for="iPago">Pagado</label><select id="iPago"></select></div>
       <!-- Solo si el Sheet tiene la columna "Capitán" (el servidor avisa). También dato interno. -->
       <div class="campo" id="iCapFila" style="margin-top:2px"><label for="iCap">Capitán</label><select id="iCap"><option value="NO">NO</option><option value="SI">SI</option></select><div class="ayuda"><span>SI escribe una C en el Sheet; NO la saca</span></div></div>
-      <div class="campo" style="margin-top:6px"><label>Restricciones alimentarias</label><div class="restr" id="iRestr"></div></div>
-      <div class="campo"><label for="iDetalle">Detalle (opcional)</label><textarea id="iDetalle" rows="2" maxlength="300" placeholder="Ej.: alergia a los frutos secos"></textarea></div>
+      <div class="campo" style="margin-top:6px"><label>Menú</label><div class="restr" id="iRestr"></div></div>
+      <div class="campo"><label for="iDetalle">Alergias o aclaraciones (opcional)</label><textarea id="iDetalle" rows="2" maxlength="300" placeholder="Ej.: alergia a los frutos secos"></textarea></div>
       <div class="acciones"><button class="btn" id="iGuardar">Guardar</button></div>
       <!-- Aparte y lejos de Guardar, para no tocarlo sin querer -->
       <button class="btn danger full" id="iBorrar" style="margin-top:34px"><i data-i="trash" style="width:17px;height:17px"></i>Borrar invitado</button>
@@ -1333,10 +1333,10 @@
 
   // ---------- INVITADOS ----------
 
-  // Las mismas opciones que ofrece el formulario de confirmación de la
-  // invitación (invitacion/index.html). Si en el Sheet hay otra, también
-  // se muestra para poder quitarla.
-  const RESTRICCIONES = ['Celiaquía', 'Diabetes', 'Vegetariano', 'Intolerancia', 'Otros'];
+  // Las mismas opciones de menú que ofrece la confirmación de la invitación
+  // (invitacion/index.html): una por persona, guardada en «restricciones».
+  // Si hay otra (de antes), también se muestra para poder quitarla.
+  const RESTRICCIONES = ['Menú estándar', 'Sin TACC', 'Vegetariano', 'Vegano', 'Infantil'];
   const TIPOS = ['Familiar', 'Invitado'];
   // Valores de la columna "Pagado" del Sheet (menú desplegable de allá).
   const PAGO_OPCIONES = ['SI', 'NO', 'AUN NO CONFIRMADO'];
@@ -1384,7 +1384,7 @@
       if (textoBusqueda && !norm(i.nombre).includes(norm(textoBusqueda))) return false;
       if (filtro === 'conf') return i.confirmado;
       if (filtro === 'pend') return !i.confirmado;
-      if (filtro === 'restr') return i.restricciones.length || i.detalle;
+      if (filtro === 'restr') return i.restricciones.some(r => r !== 'Menú estándar') || i.detalle;
       if (filtro === 'Familiar' || filtro === 'Invitado') return i.tipo === filtro;
       return true;
     });
@@ -1516,7 +1516,7 @@
     const b = e.target.closest('.chip');
     if (!b) return;
     const r = b.dataset.r;
-    formRestr = formRestr.includes(r) ? formRestr.filter(x => x !== r) : formRestr.concat(r);
+    formRestr = formRestr.includes(r) ? [] : [r];   // una sola opción
     pintarFormInvitado();
   });
 
@@ -1840,7 +1840,7 @@
     if (!invitados.length) { toast('No hay invitados para exportar'); return; }
     const celda = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
     // Solo estas tres columnas: nada de tipo, confirmación, pago ni capitán.
-    const filas = [['Nombre', 'Restricciones', 'Detalle']].concat(invitados.map(i => [
+    const filas = [['Nombre', 'Menú', 'Aclaración']].concat(invitados.map(i => [
       i.nombre, i.restricciones.join(', '), i.detalle
     ]));
     const blob = new Blob(['﻿' + filas.map(f => f.map(celda).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' });

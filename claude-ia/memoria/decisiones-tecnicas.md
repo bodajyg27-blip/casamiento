@@ -361,3 +361,9 @@ Se usa Swift/AVFoundation porque en la Mac no hay ffmpeg y los presets de `avcon
 **Decisión:** el pase es una página (`pase/?c=`) con un código aleatorio de 12 caracteres por grupo, no el id. El rol puerta usa su propia clave (`config.ClavePuertaHash`, mismo HMAC y mismo bloqueo por IP que el panel) y solo puede `puertaVerificar`, `puertaPase`, `puertaIngreso` y `puertaResumen`; la clave del panel también sirve en la puerta.
 
 **Por qué:** la confirmación es pública por nombre, así que el pase no se muestra después de confirmar: solo lo mandan los novios desde el admin. Con el código aleatorio nadie arma pases ajenos; si uno se reenvía mal, «link nuevo» invalida el anterior. La puerta no usa un lector de QR propio: el QR lleva al pase y, si ese navegador tiene la clave de la puerta, aparecen los botones (Safari en iPhone no tiene BarcodeDetector).
+
+## Menú por persona sin migración (2026-12-03)
+- El menú se guarda en la columna `restricciones` (un solo valor) y la aclaración en `detalle`: no hizo falta migrar, y todavía no había confirmados con las opciones viejas.
+- Un mayor confirma por **cualquier** integrante de su grupo, no solo por los menores. Solo actualiza a los que todavía no confirmaron (confirmar no se deshace, y así no pisa el menú que eligió otro).
+- `confirmar` sigue aceptando `restricciones` (array) y `menores` (nombres) para que una invitación vieja en caché no falle.
+- Se probó también un modal por familiar (mock B), pero se eligió la tarjeta por persona (A): en el celular, un modal con teclado es incómodo y lo elegido queda escondido.
