@@ -6,14 +6,20 @@
   "main": "src/index.js",
   "compatibility_date": "2025-09-01",
   "workers_dev": true,
+  // Datos del sitio (antes en el Google Sheet). Migraciones en migrations/:
+  //   npx wrangler d1 migrations apply boda-datos --remote
+  "d1_databases": [
+    { "binding": "DB", "database_name": "boda-datos", "database_id": "99c55780-1d03-4905-89af-1b8b3aef33b5", "migrations_dir": "migrations" }
+  ],
   "r2_buckets": [
     { "binding": "FOTOS", "bucket_name": "boda-fotos" },
     { "binding": "MENSAJES", "bucket_name": "boda-mensajes" }
   ],
   "vars": {
-    // Se usa solo para validar la clave del admin al borrar
-    // (?tipo=verificarClave), así la clave sigue viviendo en un solo lugar:
-    // la pestaña Config del Sheet.
+    // Apps Script: solo para importar los datos del Sheet a D1 la primera
+    // vez y validar la clave mientras D1 todavía no la tenga. El secreto
+    // CLAVE_SECRETO (para guardar la clave como hash) va aparte:
+    // npx wrangler secret put CLAVE_SECRETO
     "GAS_URL": "https://script.google.com/macros/s/AKfycbxC-pfS4VL6-8teZ8T3Pt5cXYdHQIrkn5gslkQ6HcKk6qQmlMVVL8Cz5HWzsuM6ExMN/exec",
     // Cuenta de Cloudflare, para consultar el uso del plan gratis (/uso).
     // El token va aparte, como secreto: npx wrangler secret put CF_API_TOKEN

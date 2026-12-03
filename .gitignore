@@ -5,3 +5,6 @@ save_the_date/SaveTheDate.mp4
 # Tarjetas para imprimir y su tipografía: quedan solo en local
 recursos-impresion/
 fonts/StarJedi.ttf
+
+# Secretos locales del Worker
+worker/.dev.vars

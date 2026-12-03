@@ -576,6 +576,15 @@
           </div>
         </div>
 
+        <h2 class="sec">Datos del Google Sheet</h2>
+        <div class="card">
+          <div class="small muted">Copia invitados, canciones, regalo, textos y configuración del Sheet a la base de Cloudflare, reemplazando lo que haya. Se usa al pasar del Sheet a la base; después, lo que se cargue en el Sheet ya no se ve en el sitio.</div>
+          <div class="small hidden" id="importarEstado" style="margin-top:12px"></div>
+          <div class="row" style="margin-top:12px;justify-content:flex-end">
+            <button class="btn" id="importarBtn">Importar desde el Sheet</button>
+          </div>
+        </div>
+
         <h2 class="sec">Herramientas</h2>
         <button class="menu-card" id="btnVerificarJson">
           <span class="menu-icon"><i data-i="code"></i></span>
@@ -658,10 +667,13 @@
   <div class="toast" id="toast"></div>
 
 <script>
-  const GAS_URL = "https://script.google.com/macros/s/AKfycbxC-pfS4VL6-8teZ8T3Pt5cXYdHQIrkn5gslkQ6HcKk6qQmlMVVL8Cz5HWzsuM6ExMN/exec";
-  // Fotos y videos: Worker de Cloudflare con R2 (ver worker/src/index.js).
-  // Apps Script maneja el Sheet: clave, modo del sitio, invitados y regalo.
+  // Todo pasa por el Worker de Cloudflare (ver worker/src/): fotos y videos
+  // en R2, y los datos (clave, modo del sitio, invitados, regalo, textos) en
+  // D1 por /api, que responde igual que respondía Apps Script.
   const MEDIA_URL = "https://boda-media.bodajyg.workers.dev";
+  const GAS_URL = MEDIA_URL + "/api";
+  // Apps Script queda solo para el respaldo en Drive y para importar el Sheet.
+  const GAS_RESPALDO_URL = "https://script.google.com/macros/s/AKfycbxC-pfS4VL6-8teZ8T3Pt5cXYdHQIrkn5gslkQ6HcKk6qQmlMVVL8Cz5HWzsuM6ExMN/exec";
   let claveActual = sessionStorage.getItem('mensajes-admin-clave') || '';
 
   // ---------- Íconos ----------
@@ -741,8 +753,8 @@
 
   // Acciones de admin de Apps Script: POST con la clave. text/plain para
   // que sea un pedido simple (sin preflight) y se pueda leer la respuesta.
-  async function gas(accion, datos) {
-    const res = await fetch(GAS_URL, {
+  async function gas(accion, datos, url) {
+    const res = await fetch(url || GAS_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify(Object.assign({ tipo: accion, clave: claveActual }, datos || {}))
@@ -752,7 +764,7 @@
     return data;
   }
 
-  // El Worker valida la clave contra Apps Script y responde {ok}: si no se
+  // El Worker valida la clave y responde {ok}: si no se
   // borró (clave inválida, Apps Script caído), se avisa en vez de sacar el
   // ítem de la lista como si nada.
   async function borrarEnWorker(tipo, id) {
@@ -796,10 +808,12 @@
     }, 400);
   }
 
+  // Devuelve { ok, error }: con 5 claves mal seguidas el Worker bloquea
+  // unos minutos y avisa en "error".
   async function verificarClave(clave) {
     const res = await fetch(GAS_URL + '?tipo=verificarClave&clave=' + encodeURIComponent(clave));
     const data = await res.json();
-    return data.ok === true;
+    return { ok: data.ok === true, error: data.error };
   }
 
   keypad.addEventListener('click', (e) => {
@@ -818,10 +832,10 @@
       gateError.textContent = '';
       keypad.style.pointerEvents = 'none';
       const intento = entrada;
-      verificarClave(intento).then(ok => {
+      verificarClave(intento).then(v => {
         keypad.style.pointerEvents = '';
-        if (ok) unlockOk(intento);
-        else unlockFail();
+        if (v.ok) unlockOk(intento);
+        else unlockFail(v.error);
       }).catch(() => {
         keypad.style.pointerEvents = '';
         unlockFail('Error de conexión, probá de nuevo');
@@ -2235,7 +2249,7 @@
   async function pedirSincronizacion() {
     for (let intento = 1; ; intento++) {
       try {
-        return await gas('sincronizarDrive');
+        return await gas('sincronizarDrive', null, GAS_RESPALDO_URL);
       } catch (err) {
         if (intento >= 3) throw err;
         pintarRespaldo('Error pasajero (' + err.message + '). Reintentando…');
@@ -2292,6 +2306,29 @@
       respaldoBarra.classList.remove('trabajando');
       respaldoBtn.disabled = false;
       respaldoBtn.textContent = 'Sincronizar';
+    }
+  });
+
+  // ---------- SISTEMA: importar el Sheet a D1 ----------
+
+  $('#importarBtn').addEventListener('click', async () => {
+    const ok = await confirmar('¿Importar desde el Sheet?', 'Se reemplazan los invitados, canciones, regalo y textos de la base por los del Sheet.', 'Importar');
+    if (!ok) return;
+    const btn = $('#importarBtn');
+    const estado = $('#importarEstado');
+    btn.disabled = true;
+    estado.classList.remove('hidden');
+    estado.style.color = '';
+    estado.textContent = 'Importando…';
+    try {
+      const d = await gas('importarDesdeSheet', { reemplazar: true });
+      estado.textContent = 'Listo: ' + d.invitados + ' invitados, ' + d.canciones + ' canciones y ' + d.textos + ' textos.' +
+        (d.repetidos.length ? ' Quedaron afuera por nombre repetido: ' + d.repetidos.join(', ') + '.' : '');
+    } catch (err) {
+      estado.style.color = 'var(--danger-dark)';
+      estado.textContent = 'No se pudo importar: ' + err.message;
+    } finally {
+      btn.disabled = false;
     }
   });
 

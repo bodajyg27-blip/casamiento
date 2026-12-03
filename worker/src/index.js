@@ -18,6 +18,8 @@
 //   POST /borrar                     → también { tipo: "carrusel", id: <nombre>, clave }
 //   POST /uso                        → JSON { clave }: uso del plan gratis (solo admin)
 //   POST /carrusel/orden             → JSON { clave, orden: [nombres en el orden nuevo] } (solo admin)
+//   GET|POST /api                    → datos del sitio en D1 (invitados, canciones, regalo,
+//                                      textos, modo, clave del admin): ver src/datos.js
 //
 // Las fotos del carrusel se cargan desde admin/ (ya convertidas a WebP o
 // JPEG en el navegador) y quedan en R2 → boda-fotos → carpeta "carrusel".
@@ -29,6 +31,8 @@
 // directo, thumb) para tocar lo menos posible las páginas. La diferencia es
 // que url/directo/download ahora son la imagen o el video en sí, no el JSON
 // con base64 del proxy de Apps Script.
+
+import { manejarApi, claveValida as claveValidaD1 } from './datos.js';
 
 const MAX_FOTO = 15 * 1024 * 1024;
 const MAX_THUMB = 1024 * 1024;
@@ -292,7 +296,7 @@ async function subirCarrusel(request, env, base) {
   } catch (err) {
     return json(request, { ok: false, error: 'Formato inválido' }, 400);
   }
-  if (!(await claveValida(env, form.get('clave')))) return json(request, { ok: false, error: 'No autorizado' }, 403);
+  if (!(await claveValida(env, form.get('clave'), request))) return json(request, { ok: false, error: 'No autorizado' }, 403);
   const foto = form.get('foto');
   if (!foto || typeof foto === 'string') return json(request, { ok: false, error: 'Falta la foto' }, 400);
   const ext = TIPOS_CARRUSEL[foto.type];
@@ -335,7 +339,7 @@ async function ordenarCarrusel(request, env) {
   } catch (err) {
     return json(request, { ok: false, error: 'Formato inválido' }, 400);
   }
-  if (!(await claveValida(env, params.clave))) return json(request, { ok: false, error: 'No autorizado' }, 403);
+  if (!(await claveValida(env, params.clave, request))) return json(request, { ok: false, error: 'No autorizado' }, 403);
   const orden = params.orden;
   if (!Array.isArray(orden) || !orden.length || orden.length > 60 || !orden.every(nombreCarruselValido)) {
     return json(request, { ok: false, error: 'Orden inválido' }, 400);
@@ -444,7 +448,7 @@ async function uso(request, env) {
   } catch (err) {
     return json(request, { ok: false, error: 'Formato inválido' }, 400);
   }
-  if (!(await claveValida(env, params.clave))) return json(request, { ok: false, error: 'No autorizado' }, 403);
+  if (!(await claveValida(env, params.clave, request))) return json(request, { ok: false, error: 'No autorizado' }, 403);
 
   const datos = await recordado('uso', async () => {
     const [fotos, mensajes] = await Promise.all([bytesDe(env.FOTOS), bytesDe(env.MENSAJES)]);
@@ -463,15 +467,9 @@ async function uso(request, env) {
 
 // ---------- Borrar (solo admin) ----------
 
-async function claveValida(env, clave) {
-  if (!clave) return false;
-  try {
-    const res = await fetch(env.GAS_URL + '?tipo=verificarClave&clave=' + encodeURIComponent(clave));
-    const data = await res.json();
-    return data.ok === true;
-  } catch (err) {
-    return false;
-  }
+// La clave vive en D1 (con límite de intentos por IP): ver src/datos.js.
+function claveValida(env, clave, request) {
+  return claveValidaD1(env, clave, request.headers.get('CF-Connecting-IP'));
 }
 
 async function borrar(request, env) {
@@ -483,7 +481,7 @@ async function borrar(request, env) {
   }
   const idOk = params.tipo === 'carrusel' ? nombreCarruselValido(params.id) : idValido(params.id);
   if (!idOk) return json(request, { ok: false, error: 'Id inválido' }, 400);
-  if (!(await claveValida(env, params.clave))) return json(request, { ok: false, error: 'No autorizado' }, 403);
+  if (!(await claveValida(env, params.clave, request))) return json(request, { ok: false, error: 'No autorizado' }, 403);
 
   if (params.tipo === 'foto') {
     // Si se borra una foto, se puede volver a subir: se va su marca.
@@ -514,6 +512,8 @@ export default {
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(request) });
 
     try {
+      if (ruta === '/api') return await manejarApi(request, env, url, json);
+
       if (request.method === 'GET' || request.method === 'HEAD') {
         if (ruta === '/fotos') {
           const fotos = await listaFotos(env, base);
