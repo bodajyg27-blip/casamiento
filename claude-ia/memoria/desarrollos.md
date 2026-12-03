@@ -334,3 +334,9 @@ Varias imágenes provistas por el usuario venían con fondos que no eran transpa
 - Admin → Contenido: `POST /fotos/todas` y `/mensajes/todos` (con clave) traen todo con `oculta`/`ocultaPor`/`reportes`; filtros Todas/Ocultas/Reportadas, marcas en las miniaturas, Ocultar/Mostrar en el visor, en la selección múltiple y en cada mensaje. Mostrar borra los reportes de esa foto.
 - Si D1 falla, los listados muestran todo (mejor eso que la galería caída en la fiesta).
 - El QR de las mesas ya existía: `recursos-impresion/tarjeta-qr-galeria.*` (local, fuera de git) → `bodajyg.site/galeria/`.
+
+## 2026-12-03 — Tarjeta: editor visual al estilo Convite
+
+- `admin/` → Tarjeta: la invitación real en un iframe (`invitacion/index.html?tipo=invitado|familiar&editor=1`) y los textos se escriben sobre ella. Guardado automático (900 ms después del último cambio, reintenta cada 5 s si falla), estado Guardado/Guardando…/No se guardó, deshacer/rehacer (por texto, agrupando lo que se escribe seguido), «Volver al original», Invitados/Familiares, secciones con cantidad de cambios (columna en escritorio, fila en celular) y la lista «Avisos y textos fuera de la vista» (mensajes `msg.*`, placeholders y lo que la vista no muestra).
+- `invitacion/index.html`: `MODO_EDITOR` (solo con `?editor=1` y dentro de un iframe). Textos `contenteditable="plaintext-only"`, clics de botones y links anulados (salvo el carrusel), Enter cierra y Mayús+Enter hace salto de línea. Mensajes con el panel por `postMessage` del mismo origen: `listo {ocultas}`, `foco {clave}`, `texto {clave, valor}` ← `textos {textos, modificadas}`, `ir {seccion}`.
+- Probado con Playwright: la invitación normal no queda editable; en el iframe se editan 60 textos y llegan los mensajes. El panel completo no se pudo probar sin la clave: lo prueba el usuario.

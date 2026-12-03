@@ -1182,7 +1182,13 @@
   const CATALOGO_MENSAJES = JSON.parse(document.getElementById('catalogoMensajes').textContent);
   let tipoInvitacion = new URLSearchParams(location.search).get('tipo') === 'familiar' ? 'Familiar' : 'Invitado';
   let textosEditados = {};
-  try { textosEditados = JSON.parse(localStorage.getItem(TEXTOS_CACHE)) || {}; } catch (err) {}
+  // Editor del admin (admin/ → Tarjeta): la página se abre adentro del panel
+  // con ?editor=1 y los textos se escriben sobre la invitación misma. Los
+  // textos llegan del panel (no del servidor ni de lo guardado acá).
+  const MODO_EDITOR = new URLSearchParams(location.search).get('editor') === '1' && window.parent !== window;
+  if (!MODO_EDITOR) {
+    try { textosEditados = JSON.parse(localStorage.getItem(TEXTOS_CACHE)) || {}; } catch (err) {}
+  }
   const originalesDeTexto = new Map();
 
   function textoEditado(clave, original, originalFamiliar, variante) {
@@ -1196,6 +1202,7 @@
       if (!originalesDeTexto.has(el)) originalesDeTexto.set(el, el.textContent);
       const original = originalesDeTexto.get(el);
       const texto = textoEditado(el.dataset.t, original, el.dataset.tf, el.dataset.tv === '1');
+      if (MODO_EDITOR && el === document.activeElement) return;   // no pisar lo que se está escribiendo
       if (el.textContent !== texto) el.textContent = texto;
       el.style.whiteSpace = texto.includes('\n') ? 'pre-line' : '';
     });
@@ -1236,7 +1243,97 @@
     }
   }
   aplicarTextos();          // primero lo que quedó guardado (sin esperar a la red)
-  cargarTextosEditados();   // y después lo último del Sheet
+  if (MODO_EDITOR) iniciarEditor();
+  else cargarTextosEditados();   // y después lo último del servidor
+
+  // ---------- Modo editor (adentro del admin) ----------
+  // Mensajes con el panel (mismo origen):
+  //   página → panel: listo { ocultas: claves que no se ven }, foco { clave },
+  //                   texto { clave, valor }
+  //   panel → página: textos { textos, modificadas }, ir { seccion }
+  function iniciarEditor() {
+    const estilo = document.createElement('style');
+    estilo.textContent = `
+      [data-t][contenteditable] { outline: 1.5px dashed transparent; outline-offset: 3px; border-radius: 3px; cursor: text; transition: outline-color .15s; }
+      [data-t][contenteditable]:hover { outline-color: rgba(75, 83, 32, .45); }
+      [data-t].ed-mod { outline: 1.5px dashed rgba(232, 135, 14, .9); }
+      [data-t][contenteditable]:focus { outline: 2px solid #4b5320; background: rgba(255, 255, 255, .4); }
+      .toast { display: none !important; }
+    `;
+    document.head.appendChild(estilo);
+
+    const avisar = datos => window.parent.postMessage(datos, location.origin);
+    document.querySelectorAll('[data-t]').forEach(el => {
+      el.contentEditable = 'plaintext-only';
+      if (el.contentEditable !== 'plaintext-only') el.contentEditable = 'true';
+      el.spellcheck = false;
+    });
+
+    // Que nada navegue ni dispare acciones (confirmar, copiar el alias, ir a
+    // la galería): solo se editan los textos. El carrusel sigue andando.
+    document.addEventListener('click', e => {
+      const accion = e.target.closest('a, button, [onclick], input[type="submit"]');
+      if (accion && !accion.closest('[class*="carrusel"]')) {
+        e.preventDefault();
+        e.stopPropagation();
+        const el = e.target.closest('[data-t]');
+        if (el) el.focus();
+      }
+    }, true);
+    document.addEventListener('submit', e => e.preventDefault(), true);
+
+    document.addEventListener('keydown', e => {
+      const el = e.target.closest && e.target.closest('[data-t]');
+      if (!el || e.key !== 'Enter') return;
+      e.preventDefault();
+      if (e.shiftKey) document.execCommand('insertText', false, '\n');   // Mayús+Enter: salto de línea
+      else el.blur();
+    });
+    document.addEventListener('paste', e => {
+      const el = e.target.closest && e.target.closest('[data-t]');
+      if (!el) return;
+      e.preventDefault();
+      document.execCommand('insertText', false, (e.clipboardData.getData('text/plain') || '').replace(/\r/g, ''));
+    });
+    document.addEventListener('focusin', e => {
+      const el = e.target.closest && e.target.closest('[data-t]');
+      if (el) avisar({ tipo: 'foco', clave: el.dataset.t });
+    });
+    document.addEventListener('focusout', e => {
+      const el = e.target.closest && e.target.closest('[data-t]');
+      if (!el) return;
+      avisar({ tipo: 'foco', clave: null });
+      aplicarTextos();   // ya no está enfocado: que muestre lo vigente (por ejemplo, el original si quedó vacío)
+    });
+    document.addEventListener('input', e => {
+      const el = e.target.closest && e.target.closest('[data-t]');
+      if (el) avisar({ tipo: 'texto', clave: el.dataset.t, valor: el.textContent });
+    });
+
+    window.addEventListener('message', e => {
+      if (e.origin !== location.origin || e.source !== window.parent) return;
+      const d = e.data || {};
+      if (d.tipo === 'textos') {
+        textosEditados = d.textos || {};
+        aplicarTextos();
+        const mod = new Set(d.modificadas || []);
+        document.querySelectorAll('[data-t]').forEach(el => el.classList.toggle('ed-mod', mod.has(el.dataset.t)));
+      }
+      if (d.tipo === 'ir') {
+        const el = document.querySelector('[data-t^="' + d.seccion + '."]');
+        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    });
+
+    // Los textos que en esta vista no se ven (plazos cerrados, el formulario
+    // antes de elegir un nombre...) el panel los ofrece en una lista aparte.
+    setTimeout(() => {
+      const ocultas = [...document.querySelectorAll('[data-t]')]
+        .filter(el => !el.getClientRects().length)
+        .map(el => el.dataset.t);
+      avisar({ tipo: 'listo', ocultas });
+    }, 300);
+  }
 
   function renderCountdown(targetDate) {
     // Clases en vez de ids: así el contador se actualiza en TODAS las

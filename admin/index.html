@@ -295,6 +295,34 @@
   .txt-item textarea:focus { border-color: var(--olive); }
   .txt-item textarea.mod { border-left: 4px solid #e8870e; }
   .txt-nota { font-size: 13px; color: var(--muted); margin: 8px 0 2px; }
+  .ed-barra { display: flex; align-items: center; gap: 8px; }
+  .ed-quien { flex: none; }
+  .ed-quien button { padding: 7px 14px; }
+  .ed-estado { margin-left: auto; display: flex; align-items: center; gap: 6px; font-size: 14px; color: var(--muted); white-space: nowrap; }
+  .ed-estado .punto { width: 9px; height: 9px; border-radius: 50%; background: var(--ok); }
+  .ed-estado.espera .punto { background: var(--warn); }
+  .ed-estado.mal { color: var(--danger-dark); }
+  .ed-estado.mal .punto { background: var(--danger); }
+  .ed-sel { margin-top: 10px; min-height: 58px; background: var(--cream); border: 1px solid var(--border); border-radius: 14px; padding: 8px 12px; gap: 10px; line-height: 1.25; }
+  .ed-sel .btn { padding: 6px 12px; font-size: 15px; }
+  .ed-layout { display: flex; gap: 14px; margin-top: 10px; align-items: flex-start; }
+  .ed-secciones { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+  .ed-secciones::-webkit-scrollbar { display: none; }
+  .ed-sec { flex: none; display: flex; align-items: center; gap: 6px; border: 1px solid var(--border); background: var(--cream); color: #6b6942; border-radius: 20px; padding: 6px 12px; font-size: 15px; cursor: pointer; text-align: left; }
+  .ed-sec.on { background: var(--olive); border-color: var(--olive); color: var(--cream); }
+  .ed-n { background: #f3e3b3; color: #7a5a08; border-radius: 10px; font-size: 12px; font-weight: 700; padding: 0 6px; }
+  .ed-tel { position: relative; flex: 1; max-width: 400px; margin: 0 auto; border: 8px solid #2b2e1a; border-radius: 30px; overflow: hidden; background: #fff; box-shadow: 0 8px 24px rgba(0,0,0,.18); }
+  .ed-tel iframe { display: block; width: 100%; height: min(72vh, 760px); border: 0; }
+  .ed-cargando-vista { position: absolute; inset: 0; background: rgba(249,248,236,.85); margin: 0; }
+  @media (max-width: 899px) {
+    .ed-layout { flex-direction: column; align-items: stretch; }
+    .ed-tel { width: 100%; }
+    .ed-tel iframe { height: calc(100dvh - 330px); min-height: 420px; }
+  }
+  @media (min-width: 900px) {
+    .ed-secciones { flex-direction: column; width: 190px; flex: none; position: sticky; top: 90px; }
+    .ed-sec { border-radius: 10px; }
+  }
 
   /* ---------- Barra de pestañas ---------- */
   .tabbar {
@@ -515,18 +543,26 @@
 
       <!-- ===================== TARJETA ===================== -->
       <section class="tab" id="tab-tarjeta">
-        <div class="card">
-          <div class="small muted" style="margin-bottom:10px">Cambiá cualquier texto de la invitación. Lo que no toques queda como está. En <b>Regalo</b> podés escribir textos distintos para Invitados y Familiares. Los cambios se ven al instante en la invitación (recargándola).</div>
-          <div class="row" style="gap:8px;flex-wrap:wrap">
-            <a class="btn ghost" href="../invitacion/index.html?tipo=invitado" target="_blank" rel="noopener">Ver como invitado</a>
-            <a class="btn ghost" href="../invitacion/index.html?tipo=familiar" target="_blank" rel="noopener">Ver como familiar</a>
+        <div class="cargando" id="edCargando"><div class="spinner"></div><span>Cargando la invitación…</span></div>
+        <div id="edEditor" class="hidden">
+          <div class="ed-barra">
+            <div class="seg ed-quien" id="edQuien"><button class="on" data-q="invitado">Invitados</button><button data-q="familiar">Familiares</button></div>
+            <span class="ed-estado bien" id="edEstado"><span class="punto"></span><span id="edEstadoTxt">Guardado</span></span>
+            <button class="mini" id="edDeshacer" aria-label="Deshacer" title="Deshacer" disabled><i data-i="undo"></i></button>
+            <button class="mini" id="edRehacer" aria-label="Rehacer" title="Rehacer" disabled><i data-i="redo"></i></button>
           </div>
-        </div>
-        <div class="cargando" id="textosCargando"><div class="spinner"></div><span>Cargando textos…</span></div>
-        <div id="textosLista"></div>
-        <div class="guardar-barra hidden" id="textosBarra">
-          <button class="btn ghost" id="tDescartar" disabled>Descartar</button>
-          <button class="btn grow" id="tGuardar" disabled>Guardar cambios</button>
+          <div class="ed-sel row" id="edSel"></div>
+          <div class="ed-layout">
+            <nav class="ed-secciones" id="edSecciones" aria-label="Secciones"></nav>
+            <div class="ed-tel">
+              <iframe id="edFrame" title="Invitación"></iframe>
+              <div class="cargando ed-cargando-vista" id="edCargandoVista"><div class="spinner"></div></div>
+            </div>
+          </div>
+          <details class="acordeon" id="edOtros" style="margin-top:14px">
+            <summary><span>Avisos y textos fuera de la vista</span><span class="pill warn hidden" id="edOtrosN"></span></summary>
+            <div class="cuerpo" id="textosLista"></div>
+          </details>
         </div>
       </section>
 
@@ -716,6 +752,8 @@
     check: '<polyline points="20 6 9 17 4 12"/>',
     eye: '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>',
     eyeOff: '<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/>',
+    undo: '<polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/>',
+    redo: '<polyline points="15 14 20 9 15 4"/><path d="M4 20v-7a4 4 0 0 1 4-4h12"/>',
     flag: '<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/>'
   };
   const icono = n => `<svg class="i" viewBox="0 0 24 24">${P[n]}</svg>`;
@@ -2015,14 +2053,19 @@
   });
 
 
-  // ---------- TARJETA: textos de la invitación ----------
-  // La lista de textos sale de la propia invitación (invitacion/index.html):
-  // cada texto lleva data-t="seccion.texto" y data-tl="etiqueta", y los
-  // mensajes que arma su JavaScript están en el JSON "catalogoMensajes". Así
-  // hay una sola fuente de verdad y agregar un texto nuevo allá lo suma acá.
-  // Lo modificado se guarda en la pestaña "Textos" del Sheet (solo las
-  // diferencias con el original). data-tv = el texto puede ser distinto para
+  // ---------- TARJETA: editor de la invitación ----------
+  // La invitación real (invitacion/index.html?editor=1) se abre en un iframe
+  // y los textos se cambian tocándolos ahí mismo; la página avisa cada cambio
+  // por postMessage (ver "Modo editor" en invitacion/index.html). Se guarda
+  // solo, un momento después de dejar de escribir.
+  //
+  // La lista de textos sale de la propia invitación: cada texto lleva
+  // data-t="seccion.texto" y data-tl="etiqueta", y los mensajes que arma su
+  // JavaScript están en el JSON "catalogoMensajes". Se guardan solo las
+  // diferencias con el original. data-tv = el texto puede ser distinto para
   // Familiares; data-tf = su original, si no coincide con el de Invitados.
+  // Lo que no se ve en la vista (avisos, plazos cerrados, campos) se edita en
+  // la lista de abajo.
 
   const SECCIONES_TARJETA = {
     portada: 'Portada', historia: 'Nuestra historia', fecha: 'Guardá la fecha', cuenta: 'Cuenta regresiva',
@@ -2031,7 +2074,21 @@
     msg: 'Avisos y mensajes'
   };
   let catalogoTarjeta = [];
-  let textosGuardados = {};
+  const porClave = new Map();
+  let textosGuardados = {};   // lo que tiene el servidor (lo que ven los invitados)
+  let borrador = {};          // lo que se ve en el editor
+  let quienVe = 'invitado';
+  let seleccionada = null;
+  let ocultasEnVista = new Set();
+  let frameListo = false;
+  const historial = [];
+  const rehechos = [];
+  let ultimoCambio = { clave: null, t: 0 };
+  let timerGuardar = null;
+  let guardando = false;
+  let errorGuardar = '';
+  const copia = o => JSON.parse(JSON.stringify(o));
+  const seccionDe = clave => clave.split('.')[0];
 
   function leerCatalogoTarjeta(html) {
     const doc = new DOMParser().parseFromString(html, 'text/html');
@@ -2043,20 +2100,21 @@
         etiqueta: el.dataset.tl || '',
         original: (esCampo ? (el.getAttribute('placeholder') || '') : el.textContent).trim(),
         familiar: el.dataset.tf || null,
-        variante: el.dataset.tv === '1'
+        variante: el.dataset.tv === '1',
+        campo: esCampo
       });
     });
     const cat = doc.getElementById('catalogoMensajes');
     if (cat) {
       const msgs = JSON.parse(cat.textContent);
-      Object.keys(msgs).forEach(clave => items.push({ clave, etiqueta: msgs[clave].l, original: msgs[clave].t, familiar: null, variante: false }));
+      Object.keys(msgs).forEach(clave => items.push({ clave, etiqueta: msgs[clave].l, original: msgs[clave].t, familiar: null, variante: false, campo: false }));
     }
     return items;
   }
 
-  // Lo que se ve hoy en la invitación (original + lo guardado).
-  function valoresVigentes(it) {
-    const o = textosGuardados[it.clave] || {};
+  // Lo que se ve con estos textos (original + lo modificado).
+  function vigentes(it) {
+    const o = borrador[it.clave] || {};
     return { i: o.i || it.original, f: it.variante ? (o.f || it.familiar || o.i || it.original) : null };
   }
   // Lo que hay que guardar para esos valores: solo lo que difiere del original.
@@ -2066,14 +2124,275 @@
     if (it.variante) f = it.familiar ? (vf !== it.familiar ? vf : '') : (vf !== vi ? vf : '');
     return { i, f };
   }
-  const valoresDeCampos = it => ({
-    i: ($(`.txt-item[data-clave="${it.clave}"] textarea[data-v="i"]`) || {}).value,
-    f: it.variante ? ($(`.txt-item[data-clave="${it.clave}"] textarea[data-v="f"]`) || {}).value : null
+  const limpio = v => String(v || '').replace(/\r/g, '').trim().slice(0, 500);
+
+  // ----- Cambios, deshacer y rehacer -----
+
+  function fijarTexto(clave, vi, vf) {
+    const it = porClave.get(clave);
+    if (!it) return;
+    // Mientras se escribe en el mismo texto, todo cuenta como un solo paso.
+    const ahora = Date.now();
+    if (ultimoCambio.clave !== clave || ahora - ultimoCambio.t > 1500) {
+      historial.push(copia(borrador));
+      if (historial.length > 100) historial.shift();
+      rehechos.length = 0;
+    }
+    ultimoCambio = { clave, t: ahora };
+    const n = paraGuardarTexto(it, limpio(vi), it.variante ? limpio(vf) : null);
+    if (n.i || n.f) borrador[clave] = n; else delete borrador[clave];
+    trasCambio(false);
+  }
+
+  // reenviar: el cambio no vino de escribir (deshacer, volver al original):
+  // hay que redibujar la vista y la lista.
+  function trasCambio(reenviar) {
+    enviarAlFrame();
+    if (reenviar) pintarOtros();
+    pintarSecciones();
+    pintarSel();
+    $('#edDeshacer').disabled = !historial.length;
+    $('#edRehacer').disabled = !rehechos.length;
+    programarGuardado();
+  }
+
+  // Lo escrito en la vista, según quién la ve.
+  function textoDesdeVista(clave, valor) {
+    const it = porClave.get(clave);
+    if (!it) return;
+    const v = vigentes(it);
+    if (quienVe === 'familiar' && it.variante) { fijarTexto(clave, v.i, valor); return; }
+    // El de Familiares acompaña al de Invitados mientras no tenga uno propio.
+    const acompana = it.variante && !it.familiar && v.f === v.i;
+    fijarTexto(clave, valor, acompana ? valor : v.f);
+  }
+
+  $('#edDeshacer').addEventListener('click', () => {
+    if (!historial.length) return;
+    rehechos.push(copia(borrador));
+    borrador = historial.pop();
+    ultimoCambio = { clave: null, t: 0 };
+    trasCambio(true);
+  });
+  $('#edRehacer').addEventListener('click', () => {
+    if (!rehechos.length) return;
+    historial.push(copia(borrador));
+    borrador = rehechos.pop();
+    ultimoCambio = { clave: null, t: 0 };
+    trasCambio(true);
   });
 
+  function volverAlOriginal(clave) {
+    if (!borrador[clave]) return;
+    historial.push(copia(borrador));
+    rehechos.length = 0;
+    delete borrador[clave];
+    ultimoCambio = { clave: null, t: 0 };
+    trasCambio(true);
+  }
+
+  // ----- Guardado automático -----
+
+  function cambiosPendientes() {
+    const claves = new Set([...Object.keys(borrador), ...Object.keys(textosGuardados)]);
+    const cambios = [];
+    claves.forEach(k => {
+      const a = borrador[k] || {};
+      const b = textosGuardados[k] || {};
+      if ((a.i || '') !== (b.i || '') || (a.f || '') !== (b.f || '')) cambios.push({ clave: k, i: a.i || '', f: a.f || '' });
+    });
+    return cambios;
+  }
+
+  function programarGuardado(espera) {
+    clearTimeout(timerGuardar);
+    timerGuardar = setTimeout(guardarTextos, espera || 900);
+    pintarEstado();
+  }
+
+  async function guardarTextos() {
+    if (guardando) { programarGuardado(); return; }
+    const cambios = cambiosPendientes();
+    if (!cambios.length) { errorGuardar = ''; pintarEstado(); return; }
+    guardando = true;
+    pintarEstado();
+    try {
+      await gas('adminGuardarTextos', { cambios });
+      cambios.forEach(c => {
+        if (c.i || c.f) textosGuardados[c.clave] = { i: c.i, f: c.f };
+        else delete textosGuardados[c.clave];
+      });
+      errorGuardar = '';
+    } catch (err) {
+      errorGuardar = err.message || 'sin conexión';
+    } finally {
+      guardando = false;
+      if (cambiosPendientes().length) programarGuardado(errorGuardar ? 5000 : 300);
+      else pintarEstado();
+    }
+  }
+
+  function pintarEstado() {
+    const pendiente = guardando || cambiosPendientes().length > 0;
+    const el = $('#edEstado');
+    el.className = 'ed-estado ' + (errorGuardar ? 'mal' : pendiente ? 'espera' : 'bien');
+    $('#edEstadoTxt').textContent = errorGuardar ? 'No se guardó: reintentando…' : pendiente ? 'Guardando…' : 'Guardado';
+    el.title = errorGuardar || '';
+  }
+
+  window.addEventListener('beforeunload', e => {
+    if (cambiosPendientes().length) { e.preventDefault(); e.returnValue = ''; }
+  });
+
+  // ----- La vista (iframe) -----
+
+  const edFrame = $('#edFrame');
+
+  function cargarFrame() {
+    frameListo = false;
+    seleccionada = null;
+    pintarSel();
+    $('#edCargandoVista').classList.remove('hidden');
+    edFrame.src = '../invitacion/index.html?tipo=' + quienVe + '&editor=1';
+  }
+
+  function enviarAlFrame() {
+    if (!frameListo || !edFrame.contentWindow) return;
+    edFrame.contentWindow.postMessage({ tipo: 'textos', textos: borrador, modificadas: Object.keys(borrador) }, location.origin);
+  }
+
+  window.addEventListener('message', e => {
+    if (e.origin !== location.origin || e.source !== edFrame.contentWindow) return;
+    const d = e.data || {};
+    if (d.tipo === 'listo') {
+      frameListo = true;
+      $('#edCargandoVista').classList.add('hidden');
+      ocultasEnVista = new Set(d.ocultas || []);
+      enviarAlFrame();
+      pintarOtros();
+    } else if (d.tipo === 'foco') {
+      seleccionada = d.clave;
+      pintarSel();
+      pintarSecciones();
+    } else if (d.tipo === 'texto') {
+      textoDesdeVista(d.clave, d.valor);
+    }
+  });
+
+  $('#edQuien').addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b || b.dataset.q === quienVe) return;
+    quienVe = b.dataset.q;
+    $$('#edQuien button').forEach(x => x.classList.toggle('on', x === b));
+    cargarFrame();
+  });
+
+  // ----- Barra del texto elegido -----
+
+  function pintarSel() {
+    const caja = $('#edSel');
+    const it = seleccionada && porClave.get(seleccionada);
+    if (!it) {
+      caja.innerHTML = `<span class="muted">Tocá un texto de la invitación para cambiarlo. Mayús + Enter hace un salto de línea.</span>`;
+      return;
+    }
+    const para = it.variante ? (quienVe === 'familiar' ? 'Solo para Familiares' : 'Solo para Invitados') : 'Igual para Invitados y Familiares';
+    caja.innerHTML = `
+      <span class="grow"><b>${esc(SECCIONES_TARJETA[seccionDe(it.clave)] || seccionDe(it.clave))}</b> · ${esc(it.etiqueta)}<br><span class="small muted">${para}</span></span>
+      <button class="btn ghost" id="edOriginal" ${borrador[it.clave] ? '' : 'disabled'}>Volver al original</button>`;
+  }
+  // mousedown y no click: así el texto de la vista no pierde el foco antes.
+  $('#edSel').addEventListener('mousedown', e => {
+    if (!e.target.closest('#edOriginal')) return;
+    e.preventDefault();
+    volverAlOriginal(seleccionada);
+  });
+
+  // ----- Secciones -----
+
+  function pintarSecciones() {
+    const orden = [];
+    catalogoTarjeta.forEach(it => {
+      const sec = seccionDe(it.clave);
+      if (sec !== 'msg' && !it.campo && !orden.includes(sec)) orden.push(sec);
+    });
+    const activa = seleccionada && seccionDe(seleccionada);
+    $('#edSecciones').innerHTML = orden.map(sec => {
+      const n = Object.keys(borrador).filter(k => seccionDe(k) === sec).length;
+      return `<button class="ed-sec${sec === activa ? ' on' : ''}" data-sec="${sec}"><span class="grow">${esc(SECCIONES_TARJETA[sec] || sec)}</span>${n ? `<span class="ed-n">${n}</span>` : ''}</button>`;
+    }).join('');
+  }
+  $('#edSecciones').addEventListener('click', e => {
+    const b = e.target.closest('.ed-sec');
+    if (b && frameListo) edFrame.contentWindow.postMessage({ tipo: 'ir', seccion: b.dataset.sec }, location.origin);
+  });
+
+  // ----- Textos que no se ven en la vista -----
+
+  function textosFueraDeVista() {
+    return catalogoTarjeta.filter(it => it.campo || seccionDe(it.clave) === 'msg' || ocultasEnVista.has(it.clave));
+  }
+
+  function pintarOtros() {
+    const items = textosFueraDeVista();
+    const campo = (quien, valor, sub) => `
+      ${sub ? `<div class="txt-sub">${sub}</div>` : ''}
+      <textarea rows="1" maxlength="500" data-v="${quien}">${esc(valor)}</textarea>`;
+    $('#textosLista').innerHTML = `<div class="txt-nota">Avisos que aparecen mientras se usa la invitación y textos que en la vista no se ven (por ejemplo, cuando cierra el plazo). Donde dice {alias}, se reemplaza solo.</div>` +
+      items.map(it => {
+        const v = vigentes(it);
+        return `<div class="txt-item" data-clave="${esc(it.clave)}">
+          <div class="txt-etiqueta"><span><b>${esc(SECCIONES_TARJETA[seccionDe(it.clave)] || '')}</b> · ${esc(it.etiqueta)}</span><button type="button" class="restaurar" ${borrador[it.clave] ? '' : 'disabled'}>Restaurar</button></div>
+          ${it.variante ? campo('i', v.i, 'Invitados') + campo('f', v.f, 'Familiares') : campo('i', v.i, '')}
+        </div>`;
+      }).join('');
+    $$('#textosLista textarea').forEach(ajustarAlto);
+    marcarOtros();
+  }
+
+  function marcarOtros() {
+    const items = textosFueraDeVista();
+    let n = 0;
+    items.forEach(it => {
+      const caja = $(`.txt-item[data-clave="${CSS.escape(it.clave)}"]`);
+      if (!caja) return;
+      const mod = !!borrador[it.clave];
+      if (mod) n++;
+      caja.querySelectorAll('textarea').forEach(ta => ta.classList.toggle('mod', mod));
+      caja.querySelector('.restaurar').disabled = !mod;
+    });
+    const pill = $('#edOtrosN');
+    pill.textContent = n + (n === 1 ? ' cambio' : ' cambios');
+    pill.classList.toggle('hidden', !n);
+  }
+
+  function ajustarAlto(ta) { ta.style.height = 'auto'; ta.style.height = (ta.scrollHeight + 2) + 'px'; }
+
+  $('#textosLista').addEventListener('input', e => {
+    const ta = e.target;
+    if (ta.tagName !== 'TEXTAREA') return;
+    const caja = ta.closest('.txt-item');
+    const it = porClave.get(caja.dataset.clave);
+    const ti = caja.querySelector('textarea[data-v="i"]');
+    const tf = caja.querySelector('textarea[data-v="f"]');
+    if (ta === ti && tf && !it.familiar && tf.value === vigentes(it).i) { tf.value = ti.value; ajustarAlto(tf); }
+    ajustarAlto(ta);
+    fijarTexto(it.clave, ti.value, tf ? tf.value : null);
+    marcarOtros();
+  });
+  $('#textosLista').addEventListener('click', e => {
+    const b = e.target.closest('.restaurar');
+    if (!b || b.disabled) return;
+    volverAlOriginal(b.closest('.txt-item').dataset.clave);
+  });
+
+  // ----- Carga -----
+
   async function cargarTarjeta() {
-    $('#textosCargando').classList.remove('hidden');
-    $('#textosCargando').innerHTML = '<div class="spinner"></div><span>Cargando textos…</span>';
+    if (cambiosPendientes().length) { toast('Esperá a que se guarden los cambios'); return; }
+    $('#edCargando').classList.remove('hidden');
+    $('#edCargando').innerHTML = '<div class="spinner"></div><span>Cargando la invitación…</span>';
+    $('#edEditor').classList.add('hidden');
     try {
       const [html, resp] = await Promise.all([
         fetch('../invitacion/index.html', { cache: 'no-store' }).then(r => { if (!r.ok) throw new Error('No se pudo leer la invitación'); return r.text(); }),
@@ -2082,138 +2401,24 @@
       if (!resp || !resp.ok) throw new Error('No se pudieron leer los textos guardados');
       catalogoTarjeta = leerCatalogoTarjeta(html);
       if (!catalogoTarjeta.length) throw new Error('No se encontraron textos en la invitación');
+      porClave.clear();
+      catalogoTarjeta.forEach(it => porClave.set(it.clave, it));
       textosGuardados = resp.textos || {};
+      borrador = copia(textosGuardados);
+      historial.length = 0;
+      rehechos.length = 0;
       cargadas.tarjeta = true;
-      $('#textosCargando').classList.add('hidden');
-      pintarTarjeta();
+      $('#edCargando').classList.add('hidden');
+      $('#edEditor').classList.remove('hidden');
+      $('#edDeshacer').disabled = true;
+      $('#edRehacer').disabled = true;
+      pintarEstado();
+      pintarSecciones();
+      cargarFrame();
     } catch (err) {
-      $('#textosCargando').innerHTML = '<span>No pudimos cargar los textos: ' + esc(err.message) + '</span>';
+      $('#edCargando').innerHTML = '<span>No pudimos cargar la invitación: ' + esc(err.message) + '</span>';
     }
   }
-
-  function pintarTarjeta() {
-    const orden = [];
-    const porSeccion = {};
-    catalogoTarjeta.forEach(it => {
-      const sec = it.clave.split('.')[0];
-      if (!porSeccion[sec]) { porSeccion[sec] = []; orden.push(sec); }
-      porSeccion[sec].push(it);
-    });
-    orden.sort((a, b) => (a === 'msg') - (b === 'msg'));   // los avisos al final
-    const campo = (it, quien, valor, sub) => `
-      ${sub ? `<div class="txt-sub">${sub}</div>` : ''}
-      <textarea rows="1" maxlength="500" data-v="${quien}" data-prev="${esc(valor)}">${esc(valor)}</textarea>`;
-    $('#textosLista').innerHTML = orden.map(sec => `
-      <details class="acordeon" data-sec="${sec}">
-        <summary><span>${esc(SECCIONES_TARJETA[sec] || sec)}</span><span class="pill hidden" data-cuenta="${sec}"></span></summary>
-        <div class="cuerpo">
-          ${sec === 'msg' ? '<div class="txt-nota">Son los avisos y mensajes que aparecen mientras se usa la invitación. Donde dice {alias}, se reemplaza solo.</div>' : ''}
-          ${porSeccion[sec].map(it => {
-            const v = valoresVigentes(it);
-            return `<div class="txt-item" data-clave="${it.clave}">
-              <div class="txt-etiqueta"><span>${esc(it.etiqueta)}</span><button type="button" class="restaurar" disabled>Restaurar</button></div>
-              ${it.variante
-                ? campo(it, 'i', v.i, 'Invitados') + campo(it, 'f', v.f, 'Familiares')
-                : campo(it, 'i', v.i, '')}
-            </div>`;
-          }).join('')}
-        </div>
-      </details>`).join('');
-    $('#textosBarra').classList.remove('hidden');
-    $$('#textosLista textarea').forEach(ajustarAlto);
-    actualizarMarcasTarjeta();
-  }
-
-  function ajustarAlto(ta) { ta.style.height = 'auto'; ta.style.height = (ta.scrollHeight + 2) + 'px'; }
-
-  // Marca lo modificado, cuenta por sección y habilita Guardar / Descartar.
-  function actualizarMarcasTarjeta() {
-    let pendientes = 0;
-    const cuentaPorSeccion = {};
-    catalogoTarjeta.forEach(it => {
-      const v = valoresDeCampos(it);
-      if (v.i === undefined) return;
-      const nuevo = paraGuardarTexto(it, v.i, v.f);
-      const guardado = textosGuardados[it.clave] || {};
-      const cambioPendiente = nuevo.i !== (guardado.i || '') || nuevo.f !== (guardado.f || '');
-      if (cambioPendiente) pendientes++;
-      const modificado = !!(nuevo.i || nuevo.f);
-      const sec = it.clave.split('.')[0];
-      if (modificado) cuentaPorSeccion[sec] = (cuentaPorSeccion[sec] || 0) + 1;
-      const item = $(`.txt-item[data-clave="${it.clave}"]`);
-      item.querySelectorAll('textarea').forEach(ta => {
-        const original = ta.dataset.v === 'i' ? it.original : (it.familiar || v.i);
-        ta.classList.toggle('mod', ta.value !== original);
-      });
-      item.querySelector('.restaurar').disabled = !modificado;
-    });
-    $$('#textosLista [data-cuenta]').forEach(p => {
-      const n = cuentaPorSeccion[p.dataset.cuenta] || 0;
-      p.textContent = n + (n === 1 ? ' cambio' : ' cambios');
-      p.classList.toggle('hidden', !n);
-      p.classList.toggle('warn', !!n);
-    });
-    $('#tGuardar').disabled = !pendientes;
-    $('#tDescartar').disabled = !pendientes;
-    $('#tGuardar').textContent = pendientes ? 'Guardar cambios (' + pendientes + ')' : 'Guardar cambios';
-  }
-
-  $('#textosLista').addEventListener('input', e => {
-    const ta = e.target;
-    if (ta.tagName !== 'TEXTAREA') return;
-    // Texto con versión para Familiares y sin un original propio para ellos:
-    // mientras los dos campos digan lo mismo, el de Familiares acompaña al de
-    // Invitados. Si se escribe algo distinto en el de Familiares, se separan.
-    if (ta.dataset.v === 'i') {
-      const item = ta.closest('.txt-item');
-      const it = catalogoTarjeta.find(x => x.clave === item.dataset.clave);
-      const f = item.querySelector('textarea[data-v="f"]');
-      if (f && !it.familiar && f.value === ta.dataset.prev) { f.value = ta.value; f.dataset.prev = ta.value; ajustarAlto(f); }
-      ta.dataset.prev = ta.value;
-    }
-    ajustarAlto(ta);
-    actualizarMarcasTarjeta();
-  });
-  // Restaurar: vuelve al original de ese texto (en los dos idiomas de un regalo).
-  $('#textosLista').addEventListener('click', e => {
-    const b = e.target.closest('.restaurar');
-    if (!b || b.disabled) return;
-    const it = catalogoTarjeta.find(x => x.clave === b.closest('.txt-item').dataset.clave);
-    const item = b.closest('.txt-item');
-    const campoI = item.querySelector('textarea[data-v="i"]');
-    campoI.value = it.original;
-    campoI.dataset.prev = it.original;
-    const f = item.querySelector('textarea[data-v="f"]');
-    if (f) { f.value = it.familiar || it.original; f.dataset.prev = f.value; }
-    item.querySelectorAll('textarea').forEach(ajustarAlto);
-    actualizarMarcasTarjeta();
-  });
-
-  $('#tDescartar').addEventListener('click', () => { pintarTarjeta(); toast('Cambios descartados'); });
-  $('#tGuardar').addEventListener('click', async () => {
-    const cambios = [];
-    catalogoTarjeta.forEach(it => {
-      const v = valoresDeCampos(it);
-      const nuevo = paraGuardarTexto(it, v.i, v.f);
-      const guardado = textosGuardados[it.clave] || {};
-      if (nuevo.i !== (guardado.i || '') || nuevo.f !== (guardado.f || '')) cambios.push({ clave: it.clave, i: nuevo.i, f: nuevo.f });
-    });
-    if (!cambios.length) return;
-    const btn = $('#tGuardar');
-    btn.disabled = true;
-    btn.textContent = 'Guardando…';
-    try {
-      await gas('adminGuardarTextos', { cambios });
-      // Se vuelve a leer del servidor: es lo que ven los invitados.
-      const resp = await fetch(GAS_URL + '?tipo=textos').then(r => r.json());
-      if (resp && resp.ok) textosGuardados = resp.textos || {};
-      toast(cambios.length === 1 ? 'Texto guardado' : cambios.length + ' textos guardados');
-      pintarTarjeta();
-    } catch (err) {
-      toast(err.message);
-      actualizarMarcasTarjeta();
-    }
-  });
 
   // ---------- REGALO ----------
   // Los datos viven en la pestaña "Regalo" del Sheet: se leen del mismo
