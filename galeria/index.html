@@ -313,7 +313,23 @@
     right: 0;
     display: flex;
     justify-content: center;
+    align-items: center;
+    gap: 10px;
   }
+  .lightbox-report {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    border: 1px solid rgba(255,255,255,0.35);
+    background: rgba(0,0,0,0.25);
+    color: var(--cream);
+    cursor: pointer;
+  }
+  .lightbox-report svg { width: 18px; height: 18px; }
+  .lightbox-report:disabled { opacity: 0.4; cursor: default; }
   .lightbox-download {
     display: flex;
     align-items: center;
@@ -409,6 +425,9 @@
       <button class="lightbox-download" id="lightbox-download">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
         Descargar
+      </button>
+      <button class="lightbox-report" id="lightbox-report" aria-label="Reportar foto" title="Reportar foto">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>
       </button>
     </div>
   </div>
@@ -891,6 +910,7 @@
     const foto = fotosCache[lightboxIndex];
     if (!foto) return;
     lightboxCounter.textContent = `${lightboxIndex + 1} / ${totalFotos}`;
+    document.getElementById('lightbox-report').disabled = fotosReportadas.has(foto.id);
     lightboxImg.classList.add('hidden');
     lightboxSpinner.classList.remove('hidden');
     lightboxImg.onload = () => {
@@ -936,6 +956,34 @@
 
   document.getElementById('lightbox-download').addEventListener('click', () => {
     downloadFoto(fotosCache[lightboxIndex]);
+  });
+
+  // Reportar: con varios reportes de distintos invitados la foto se oculta
+  // sola de la galería y la TV hasta que la revisen los novios desde el
+  // admin (ver worker/src/moderacion.js). Se recuerda en este celular para
+  // no reportar dos veces la misma.
+  const fotosReportadas = new Set(JSON.parse(localStorage.getItem('fotos-reportadas') || '[]'));
+  document.getElementById('lightbox-report').addEventListener('click', async () => {
+    const foto = fotosCache[lightboxIndex];
+    if (!foto || fotosReportadas.has(foto.id)) return;
+    if (!confirm('¿Reportar esta foto? Si es inapropiada, la vamos a revisar.')) return;
+    const btn = document.getElementById('lightbox-report');
+    btn.disabled = true;
+    try {
+      const res = await fetch(MEDIA_URL + '/reportar', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tipo: 'foto', id: foto.id })
+      });
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.error);
+      fotosReportadas.add(foto.id);
+      localStorage.setItem('fotos-reportadas', JSON.stringify([...fotosReportadas].slice(-500)));
+      showToast('Gracias, la vamos a revisar');
+    } catch (err) {
+      btn.disabled = false;
+      showToast('No se pudo reportar, probá de nuevo');
+    }
   });
 
   // Se baja como blob porque el atributo download no aplica a URLs de

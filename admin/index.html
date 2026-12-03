@@ -218,8 +218,14 @@
   .foto.sel .ck { background: var(--olive); }
   .foto .ck svg { width: 14px; height: 14px; stroke-width: 3; opacity: 0; }
   .foto.sel .ck svg { opacity: 1; }
+  .foto.oculta img { opacity: .35; filter: grayscale(1); }
+  .foto .marcas { position: absolute; left: 6px; bottom: 6px; display: flex; gap: 4px; }
+  .foto .marca { background: rgba(0,0,0,.62); color: #fff; border-radius: 12px; padding: 2px 7px; font-size: 12px; display: flex; gap: 3px; align-items: center; }
+  .foto .marca svg { width: 13px; height: 13px; }
+  .item.oculto .item-nombre, .item.oculto .menu-icon { opacity: .5; }
   .accion-flotante { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(86px + env(safe-area-inset-bottom)); z-index: 16; background: var(--olive-dark); color: var(--cream); border-radius: 30px; padding: 8px 10px 8px 20px; display: flex; align-items: center; gap: 14px; box-shadow: 0 6px 18px rgba(0,0,0,.3); }
   .accion-flotante .btn { background: var(--danger); padding: 8px 16px; }
+  .accion-flotante .btn.claro { background: rgba(255,255,255,.16); }
   .item { background: var(--cream); border: 1px solid var(--border); border-radius: 14px; padding: 10px 12px; margin-bottom: 8px; transition: opacity .25s ease, transform .25s ease; }
   .item.removing { opacity: 0; transform: scale(.96); }
   .item .row { gap: 12px; }
@@ -477,6 +483,11 @@
             <span class="muted small grow" id="fotosInfo"></span>
             <button class="btn ghost" style="padding:5px 14px" id="btnSel">Seleccionar</button>
           </div>
+          <div class="chips hidden" id="filtroFotos" style="margin-top:12px;padding-bottom:0">
+            <button class="chip on" data-f="todas">Todas</button>
+            <button class="chip" data-f="ocultas">Ocultas <span id="nOcultas"></span></button>
+            <button class="chip" data-f="reportadas">Reportadas <span id="nReportadas"></span></button>
+          </div>
           <div class="cargando" id="fotosCargando"><div class="spinner"></div><span>Cargando fotos…</span></div>
           <div class="estado-vacio hidden" id="fotosVacio">Todavía no hay fotos.</div>
           <div class="grid-fotos" id="gridFotos"></div>
@@ -608,7 +619,7 @@
       <button data-tab="sistema"><i data-i="settings"></i>Sistema</button>
     </nav>
 
-    <div class="accion-flotante hidden" id="accionSel"><span id="selTexto">0 seleccionadas</span><button class="btn" id="btnBorrarSel"><i data-i="trash" style="width:17px;height:17px"></i>Borrar</button></div>
+    <div class="accion-flotante hidden" id="accionSel"><span id="selTexto">0 seleccionadas</span><button class="btn claro" id="btnOcultarSel"><i data-i="eyeOff" style="width:17px;height:17px"></i>Ocultar</button><button class="btn claro" id="btnMostrarSel"><i data-i="eye" style="width:17px;height:17px"></i>Mostrar</button><button class="btn" id="btnBorrarSel"><i data-i="trash" style="width:17px;height:17px"></i>Borrar</button></div>
   </div>
 
   <!-- Hoja: editar / agregar invitado -->
@@ -649,6 +660,7 @@
         <button class="mini" id="visorAnt" aria-label="Anterior"><i data-i="chevL"></i></button>
         <button class="mini" id="visorSig" aria-label="Siguiente"><i data-i="chevron"></i></button>
         <div class="info"><b id="visorNombre"></b><span id="visorFecha"></span></div>
+        <button class="mini" id="visorOcultar" aria-label="Ocultar"><i data-i="eyeOff"></i></button>
         <button class="mini danger" id="visorBorrar" aria-label="Borrar"><i data-i="trash"></i></button>
         <button class="mini" data-cerrar="ovFoto" aria-label="Cerrar"><i data-i="x"></i></button>
       </div>
@@ -701,7 +713,10 @@
     up: '<polyline points="18 15 12 9 6 15"/>',
     down: '<polyline points="6 9 12 15 18 9"/>',
     file: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>',
-    check: '<polyline points="20 6 9 17 4 12"/>'
+    check: '<polyline points="20 6 9 17 4 12"/>',
+    eye: '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>',
+    eyeOff: '<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/>',
+    flag: '<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/>'
   };
   const icono = n => `<svg class="i" viewBox="0 0 24 24">${P[n]}</svg>`;
   document.querySelectorAll('i[data-i]').forEach(el => {
@@ -1386,6 +1401,10 @@
   // ---------- Fotos de la galería ----------
 
   const LOTE_FOTOS = 60;
+  // fotosTodas: todas, con oculta/ocultaPor/reportes (POST /fotos/todas).
+  // fotos: las del filtro elegido (Todas / Ocultas / Reportadas).
+  let fotosTodas = [];
+  let filtroFotos = 'todas';
   let fotos = [];
   let fotosMostradas = 0;
   let selModo = false;
@@ -1398,30 +1417,89 @@
     $('#btnMasFotos').classList.add('hidden');
     salirSeleccion();
     try {
-      const res = await fetch(MEDIA_URL + '/fotos');
-      const lista = await res.json();
-      if (!Array.isArray(lista)) throw new Error('respuesta inválida');
-      fotos = lista;
-      fotosMostradas = 0;
+      const res = await fetch(MEDIA_URL + '/fotos/todas', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ clave: claveActual })
+      });
+      const data = await res.json();
+      if (!data.ok || !Array.isArray(data.items)) throw new Error(data.error || 'respuesta inválida');
+      fotosTodas = data.items;
       $('#fotosCargando').classList.add('hidden');
-      actualizarConteoFotos();
-      $('#fotosVacio').classList.toggle('hidden', fotos.length > 0);
-      pintarMasFotos();
+      aplicarFiltroFotos();
     } catch (err) {
       $('#fotosCargando').innerHTML = '<span>No pudimos cargar las fotos. Probá actualizar.</span>';
     }
   }
 
+  function filtrarFotos() {
+    if (filtroFotos === 'ocultas') return fotosTodas.filter(f => f.oculta);
+    if (filtroFotos === 'reportadas') return fotosTodas.filter(f => f.reportes > 0);
+    return fotosTodas;
+  }
+
+  function aplicarFiltroFotos() {
+    salirSeleccion();
+    fotos = filtrarFotos();
+    fotosMostradas = 0;
+    $('#gridFotos').innerHTML = '';
+    actualizarConteoFotos();
+    const vacio = $('#fotosVacio');
+    vacio.textContent = filtroFotos === 'ocultas' ? 'No hay fotos ocultas.' : filtroFotos === 'reportadas' ? 'No hay fotos reportadas.' : 'Todavía no hay fotos.';
+    vacio.classList.toggle('hidden', fotos.length > 0);
+    pintarMasFotos();
+  }
+
+  $('#filtroFotos').addEventListener('click', e => {
+    const b = e.target.closest('.chip');
+    if (!b) return;
+    filtroFotos = b.dataset.f;
+    $$('#filtroFotos .chip').forEach(x => x.classList.toggle('on', x === b));
+    aplicarFiltroFotos();
+  });
+
   function actualizarConteoFotos() {
-    $('#nFotos').textContent = fotos.length;
-    $('#kFotos').textContent = fmtNum(fotos.length);
-    $('#fotosInfo').textContent = fotos.length + (fotos.length === 1 ? ' foto' : ' fotos') + ' · tocá una para verla';
+    const ocultas = fotosTodas.filter(f => f.oculta).length;
+    const reportadas = fotosTodas.filter(f => f.reportes > 0).length;
+    const visibles = fotosTodas.length - ocultas;
+    $('#nFotos').textContent = fotosTodas.length;
+    $('#kFotos').textContent = fmtNum(visibles);
+    $('#nOcultas').textContent = ocultas ? '(' + ocultas + ')' : '';
+    $('#nReportadas').textContent = reportadas ? '(' + reportadas + ')' : '';
+    $('#filtroFotos').classList.toggle('hidden', !ocultas && !reportadas && filtroFotos === 'todas');
+    $('#fotosInfo').textContent = visibles + (visibles === 1 ? ' foto a la vista' : ' fotos a la vista') +
+      (ocultas ? ' · ' + ocultas + (ocultas === 1 ? ' oculta' : ' ocultas') : '') + ' · tocá una para verla';
+  }
+
+  function marcasDeFoto(f) {
+    const m = [];
+    if (f.oculta) m.push(`<span class="marca">${icono('eyeOff')}${f.ocultaPor === 'reportes' ? 'Por reportes' : 'Oculta'}</span>`);
+    if (f.reportes > 0) m.push(`<span class="marca">${icono('flag')}${f.reportes}</span>`);
+    return m.length ? `<span class="marcas">${m.join('')}</span>` : '';
+  }
+
+  // Oculta o vuelve a mostrar (en la galería y la TV). Mostrar borra los
+  // reportes, para que no se vuelva a ocultar sola con el próximo.
+  async function ocultarFotos(ids, oculta) {
+    const res = await fetch(MEDIA_URL + '/ocultar', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ clave: claveActual, tipo: 'foto', ids, oculta })
+    });
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.error || 'No se pudo completar');
+    fotosTodas.forEach(f => {
+      if (!ids.includes(f.id)) return;
+      f.oculta = oculta;
+      f.ocultaPor = oculta ? 'admin' : '';
+      if (!oculta) f.reportes = 0;
+    });
   }
 
   function pintarMasFotos() {
     const grid = $('#gridFotos');
     const lote = fotos.slice(fotosMostradas, fotosMostradas + LOTE_FOTOS);
-    const html = lote.map(f => `<div class="foto" data-id="${esc(f.id)}"><img loading="lazy" alt="" src="${esc(f.thumb || f.directo)}"><span class="ck">${icono('check')}</span></div>`).join('');
+    const html = lote.map(f => `<div class="foto${f.oculta ? ' oculta' : ''}" data-id="${esc(f.id)}"><img loading="lazy" alt="" src="${esc(f.thumb || f.directo)}">${marcasDeFoto(f)}<span class="ck">${icono('check')}</span></div>`).join('');
     grid.insertAdjacentHTML('beforeend', html);
     fotosMostradas += lote.length;
     $('#btnMasFotos').classList.toggle('hidden', fotosMostradas >= fotos.length);
@@ -1462,6 +1540,19 @@
     }
   });
 
+  async function ocultarSeleccion(oculta) {
+    const ids = [...seleccion];
+    try {
+      await ocultarFotos(ids, oculta);
+      toast(ids.length === 1 ? (oculta ? 'Foto oculta' : 'Foto visible de nuevo') : ids.length + (oculta ? ' fotos ocultas' : ' fotos visibles de nuevo'));
+      aplicarFiltroFotos();
+    } catch (err) {
+      toast('No se pudo, probá de nuevo');
+    }
+  }
+  $('#btnOcultarSel').addEventListener('click', () => ocultarSeleccion(true));
+  $('#btnMostrarSel').addEventListener('click', () => ocultarSeleccion(false));
+
   $('#btnBorrarSel').addEventListener('click', async () => {
     const ids = [...seleccion];
     const ok = await confirmar('Borrar ' + ids.length + (ids.length === 1 ? ' foto' : ' fotos'), 'Se borran de la galería. Lo que ya esté copiado en Drive se queda.');
@@ -1486,6 +1577,7 @@
   });
 
   function quitarFotoDeLaVista(id) {
+    fotosTodas = fotosTodas.filter(f => f.id !== id);
     fotos = fotos.filter(f => f.id !== id);
     seleccion.delete(id);
     const tile = $('#gridFotos').querySelector(`.foto[data-id="${CSS.escape(id)}"]`);
@@ -1498,8 +1590,10 @@
   function mostrarEnVisor() {
     const f = fotos[visorIdx];
     $('#visorImg').src = f.directo;
-    $('#visorNombre').textContent = f.nombre;
+    $('#visorNombre').textContent = f.nombre + (f.oculta ? ' · oculta' : '') + (f.reportes ? ' · ' + f.reportes + (f.reportes === 1 ? ' reporte' : ' reportes') : '');
     $('#visorFecha').textContent = fmtFecha(f.fecha) + ' · ' + (visorIdx + 1) + ' de ' + fotos.length;
+    $('#visorOcultar').innerHTML = icono(f.oculta ? 'eye' : 'eyeOff');
+    $('#visorOcultar').setAttribute('aria-label', f.oculta ? 'Mostrar' : 'Ocultar');
     $('#visorAnt').disabled = visorIdx === 0;
     $('#visorSig').disabled = visorIdx >= fotos.length - 1;
   }
@@ -1511,6 +1605,28 @@
   }
   $('#visorAnt').addEventListener('click', () => { if (visorIdx > 0) { visorIdx--; mostrarEnVisor(); } });
   $('#visorSig').addEventListener('click', () => { if (visorIdx < fotos.length - 1) { visorIdx++; mostrarEnVisor(); } });
+  $('#visorOcultar').addEventListener('click', async () => {
+    const f = fotos[visorIdx];
+    const btn = $('#visorOcultar');
+    btn.disabled = true;
+    try {
+      await ocultarFotos([f.id], !f.oculta);
+      toast(f.oculta ? 'Foto oculta: ya no se ve en la galería ni en la TV' : 'Foto visible de nuevo');
+      const tile = $('#gridFotos').querySelector(`.foto[data-id="${CSS.escape(f.id)}"]`);
+      if (tile) {
+        tile.classList.toggle('oculta', f.oculta);
+        tile.querySelector('.marcas')?.remove();
+        tile.querySelector('img').insertAdjacentHTML('afterend', marcasDeFoto(f));
+      }
+      actualizarConteoFotos();
+      mostrarEnVisor();
+    } catch (err) {
+      toast('No se pudo, probá de nuevo');
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
   $('#visorBorrar').addEventListener('click', async () => {
     const f = fotos[visorIdx];
     const ok = await confirmar('Borrar foto', 'Lo que ya esté copiado en Drive se queda.');
@@ -1541,9 +1657,14 @@
     $('#mensajesVacio').classList.add('hidden');
     $('#listaMensajes').innerHTML = '';
     try {
-      const res = await fetch(MEDIA_URL + '/mensajes');
-      const mensajes = await res.json();
-      if (!Array.isArray(mensajes)) throw new Error('respuesta inválida');
+      const res = await fetch(MEDIA_URL + '/mensajes/todos', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ clave: claveActual })
+      });
+      const data = await res.json();
+      if (!data.ok || !Array.isArray(data.items)) throw new Error(data.error || 'respuesta inválida');
+      const mensajes = data.items;
       $('#mensajesCargando').classList.add('hidden');
       actualizarConteoMensajes(mensajes.length);
       $('#mensajesVacio').classList.toggle('hidden', mensajes.length > 0);
@@ -1564,8 +1685,9 @@
     item.innerHTML = `
       <div class="row">
         <span class="menu-icon">${icono('video')}</span>
-        <div class="grow"><div class="item-nombre">${esc(msg.nombre)}</div><div class="small muted">${esc(fmtFecha(msg.fecha))}</div></div>
+        <div class="grow"><div class="item-nombre">${esc(msg.nombre)}</div><div class="small muted">${esc(fmtFecha(msg.fecha))}<span class="txt-oculto"></span></div></div>
         <button class="mini btn-ver" aria-label="Ver">${icono('play')}</button>
+        <button class="mini btn-ocultar"></button>
         <button class="mini danger btn-borrar" aria-label="Borrar">${icono('trash')}</button>
       </div>
       <div class="player-wrap"><video class="player" controls playsinline></video></div>
@@ -1574,6 +1696,35 @@
     const playerWrap = item.querySelector('.player-wrap');
     const btnVer = item.querySelector('.btn-ver');
     const btnBorrar = item.querySelector('.btn-borrar');
+    const btnOcultar = item.querySelector('.btn-ocultar');
+
+    function pintarOculto() {
+      item.classList.toggle('oculto', !!msg.oculta);
+      item.querySelector('.txt-oculto').textContent = msg.oculta ? ' · oculto en la TV' : '';
+      btnOcultar.innerHTML = icono(msg.oculta ? 'eye' : 'eyeOff');
+      btnOcultar.setAttribute('aria-label', msg.oculta ? 'Mostrar' : 'Ocultar');
+    }
+    pintarOculto();
+
+    btnOcultar.addEventListener('click', async () => {
+      btnOcultar.disabled = true;
+      try {
+        const res = await fetch(MEDIA_URL + '/ocultar', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ clave: claveActual, tipo: 'mensaje', ids: [msg.id], oculta: !msg.oculta })
+        });
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.error);
+        msg.oculta = !msg.oculta;
+        pintarOculto();
+        toast(msg.oculta ? 'Mensaje oculto: ya no se ve en la TV' : 'Mensaje visible de nuevo');
+      } catch (err) {
+        toast('No se pudo, probá de nuevo');
+      } finally {
+        btnOcultar.disabled = false;
+      }
+    });
 
     btnVer.addEventListener('click', () => {
       if (playerWrap.classList.contains('open')) {

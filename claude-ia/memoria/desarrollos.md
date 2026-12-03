@@ -326,3 +326,11 @@ Varias imágenes provistas por el usuario venían con fondos que no eran transpa
 - Admin → Sistema → «Importar desde el Sheet» (`importarDesdeSheet`): copió 144 invitados, regalo, modo y galería el 2026-12-03. Desde ahí el Sheet ya no se usa en el sitio.
 - Apps Script queda solo para el respaldo en Drive (`GAS_RESPALDO_URL` en el admin) y valida la clave contra el Sheet: **no cambiar la clave del admin** hasta reemplazar el respaldo por «Descargar todo».
 - Publicado en dos commits: primero Worker + admin (con la base vacía el modo daba «invitacion» por defecto), después de importar, las páginas públicas.
+
+## 2026-12-03 — Ocultar y reportar fotos y mensajes
+
+- D1 `0002_moderacion.sql` (tablas `moderacion` y `reportes`) + `worker/src/moderacion.js`. Los listados públicos (`/fotos`, `/mensajes`) sacan lo oculto: no se ve en la galería ni en la TV; el archivo sigue en R2.
+- Galería: botón 🚩 en el visor → `POST /reportar`. Con 3 reportes de IPs distintas (`REPORTES_PARA_OCULTAR`) la foto se oculta sola (`por = 'reportes'`). Máximo 30 reportes por IP por día. El celular recuerda lo que ya reportó (`localStorage.fotos-reportadas`).
+- Admin → Contenido: `POST /fotos/todas` y `/mensajes/todos` (con clave) traen todo con `oculta`/`ocultaPor`/`reportes`; filtros Todas/Ocultas/Reportadas, marcas en las miniaturas, Ocultar/Mostrar en el visor, en la selección múltiple y en cada mensaje. Mostrar borra los reportes de esa foto.
+- Si D1 falla, los listados muestran todo (mejor eso que la galería caída en la fiesta).
+- El QR de las mesas ya existía: `recursos-impresion/tarjeta-qr-galeria.*` (local, fuera de git) → `bodajyg.site/galeria/`.

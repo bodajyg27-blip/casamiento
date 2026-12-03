@@ -18,6 +18,9 @@
 //   POST /borrar                     → también { tipo: "carrusel", id: <nombre>, clave }
 //   POST /uso                        → JSON { clave }: uso del plan gratis (solo admin)
 //   POST /carrusel/orden             → JSON { clave, orden: [nombres en el orden nuevo] } (solo admin)
+//   POST /fotos/todas, /mensajes/todos → JSON { clave }: lista completa con oculta/reportes (solo admin)
+//   POST /ocultar                    → JSON { clave, tipo: "foto"|"mensaje", ids: [...], oculta: bool } (solo admin)
+//   POST /reportar                   → JSON { tipo: "foto", id }: reporte de un invitado
 //   GET|POST /api                    → datos del sitio en D1 (invitados, canciones, regalo,
 //                                      textos, modo, clave del admin): ver src/datos.js
 //
@@ -33,6 +36,7 @@
 // con base64 del proxy de Apps Script.
 
 import { manejarApi, claveValida as claveValidaD1 } from './datos.js';
+import { estadoModeracion, reportar, ocultar, olvidarModeracion, tipoValido, REPORTES_PARA_OCULTAR } from './moderacion.js';
 
 const MAX_FOTO = 15 * 1024 * 1024;
 const MAX_THUMB = 1024 * 1024;
@@ -179,6 +183,75 @@ function listaMensajes(env, base) {
       };
     });
   });
+}
+
+// ---------- Ocultas y reportadas (ver src/moderacion.js) ----------
+
+// Con la misma memoria corta que los listados. Si D1 falla, se muestra todo:
+// mejor una foto que debía estar oculta que la galería caída en la fiesta.
+function moderacion(env) {
+  return recordado('moderacion', async () => {
+    try {
+      return await estadoModeracion(env);
+    } catch (err) {
+      return { ocultas: new Map(), reportes: new Map(), error: true };
+    }
+  });
+}
+
+async function visibles(env, tipo, lista) {
+  const mod = await moderacion(env);
+  return lista.filter(item => !mod.ocultas.has(tipo + ':' + item.id));
+}
+
+async function conModeracion(env, tipo, lista) {
+  const mod = await moderacion(env);
+  return lista.map(item => {
+    const k = tipo + ':' + item.id;
+    return Object.assign({}, item, {
+      oculta: mod.ocultas.has(k),
+      ocultaPor: mod.ocultas.get(k) || '',
+      reportes: mod.reportes.get(k) || 0
+    });
+  });
+}
+
+async function leerJson(request) {
+  try {
+    return await request.json();
+  } catch (err) {
+    return null;
+  }
+}
+
+async function listaAdmin(request, env, base, tipo) {
+  const params = await leerJson(request);
+  if (!params) return json(request, { ok: false, error: 'Formato inválido' }, 400);
+  if (!(await claveValida(env, params.clave, request))) return json(request, { ok: false, error: 'No autorizado' }, 403);
+  const lista = tipo === 'foto' ? await listaFotos(env, base) : await listaMensajes(env, base);
+  return json(request, { ok: true, reportesParaOcultar: REPORTES_PARA_OCULTAR, items: await conModeracion(env, tipo, lista) });
+}
+
+async function ocultarItems(request, env) {
+  const params = await leerJson(request);
+  if (!params) return json(request, { ok: false, error: 'Formato inválido' }, 400);
+  if (!tipoValido(params.tipo)) return json(request, { ok: false, error: 'Tipo inválido' }, 400);
+  const ids = Array.isArray(params.ids) ? params.ids : [];
+  if (!ids.length || ids.length > 200 || !ids.every(idValido)) return json(request, { ok: false, error: 'Ids inválidos' }, 400);
+  if (!(await claveValida(env, params.clave, request))) return json(request, { ok: false, error: 'No autorizado' }, 403);
+  await ocultar(env, params.tipo, ids, params.oculta !== false);
+  olvidar('moderacion');
+  return json(request, { ok: true });
+}
+
+async function reportarItem(request, env, base) {
+  const params = await leerJson(request);
+  if (!params || params.tipo !== 'foto' || !idValido(params.id)) return json(request, { ok: false, error: 'Datos inválidos' }, 400);
+  const existe = (await listaFotos(env, base)).some(f => f.id === params.id);
+  if (!existe) return json(request, { ok: false, error: 'Esa foto ya no está' }, 404);
+  const r = await reportar(env, 'foto', params.id, request.headers.get('CF-Connecting-IP'));
+  if (r.oculta) olvidar('moderacion');
+  return json(request, r, r.ok ? 200 : 429);
 }
 
 // ---------- Servir archivos ----------
@@ -488,13 +561,17 @@ async function borrar(request, env) {
     const meta = await env.FOTOS.head('fotos/' + params.id);
     const hash = meta && meta.customMetadata && meta.customMetadata.hash;
     await env.FOTOS.delete(['fotos/' + params.id, 'miniaturas/' + params.id].concat(hash ? ['huellas/' + hash] : []));
+    await olvidarModeracion(env, 'foto', params.id);
     olvidar('fotos');
+    olvidar('moderacion');
   } else if (params.tipo === 'carrusel') {
     await env.FOTOS.delete('carrusel/' + params.id);
     olvidar('carrusel');
   } else if (params.tipo === 'mensaje') {
     await env.MENSAJES.delete(params.id);
+    await olvidarModeracion(env, 'mensaje', params.id);
     olvidar('mensajes');
+    olvidar('moderacion');
   } else {
     return json(request, { ok: false, error: 'Tipo inválido' }, 400);
   }
@@ -516,14 +593,14 @@ export default {
 
       if (request.method === 'GET' || request.method === 'HEAD') {
         if (ruta === '/fotos') {
-          const fotos = await listaFotos(env, base);
+          const fotos = await visibles(env, 'foto', await listaFotos(env, base));
           if (!url.searchParams.has('pagina')) return json(request, fotos);
           const porPagina = Math.min(Math.max(parseInt(url.searchParams.get('porPagina') || '24', 10) || 24, 1), 200);
           const pagina = Math.max(parseInt(url.searchParams.get('pagina'), 10) || 0, 0);
           const inicio = pagina * porPagina;
           return json(request, { total: fotos.length, pagina, porPagina, fotos: fotos.slice(inicio, inicio + porPagina) });
         }
-        if (ruta === '/mensajes') return json(request, await listaMensajes(env, base));
+        if (ruta === '/mensajes') return json(request, await visibles(env, 'mensaje', await listaMensajes(env, base)));
         if (ruta === '/carrusel') return json(request, await listaCarrusel(env, base));
 
         const c = ruta.match(/^\/c\/([^/]+)$/);
@@ -547,6 +624,10 @@ export default {
         if (ruta === '/carrusel/orden') return ordenarCarrusel(request, env);
         if (ruta === '/borrar') return borrar(request, env);
         if (ruta === '/uso') return uso(request, env);
+        if (ruta === '/fotos/todas') return await listaAdmin(request, env, base, 'foto');
+        if (ruta === '/mensajes/todos') return await listaAdmin(request, env, base, 'mensaje');
+        if (ruta === '/ocultar') return await ocultarItems(request, env);
+        if (ruta === '/reportar') return await reportarItem(request, env, base);
       }
 
       return json(request, { error: 'No encontrado' }, 404);
