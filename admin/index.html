@@ -212,6 +212,9 @@
   .grupo-item .miembros .si { color: var(--olive); font-weight: 600; }
   .grupo-item .acc { display: flex; gap: 8px; flex-wrap: wrap; }
   .grupo-item .acc .btn { padding: 5px 12px; font-size: 15px; text-decoration: none; }
+  .grupo-item .acc .enviado { margin-left: auto; }
+  .grupo-item .acc .enviado.si { background: #dfe8c2; border-color: #c9d6a0; color: #3f5a14; }
+  .grupo-item.ya-enviado { opacity: .78; }
   .menu-fila { padding: 10px 0; border-top: 1px solid var(--border); }
   .menu-fila:first-child { border-top: none; padding-top: 2px; }
   .menu-l1, .menu-l2 { display: flex; align-items: center; gap: 6px; }
@@ -554,11 +557,12 @@
         <div id="inv-grupos" class="hidden">
           <div class="small muted" style="margin:0 4px 10px">Cada grupo tiene un pase con QR, que muestra a los que confirmaron. Los mayores del grupo confirman por los menores desde la invitación.</div>
           <div class="buscador"><i data-i="search"></i><input id="buscarGrupo" type="search" placeholder="Buscar grupo o persona…" autocomplete="off"></div>
+          <div class="chips" id="filtroPases"><button class="chip on" data-f="todos">Todos</button><button class="chip" data-f="sin">Sin enviar</button><button class="chip" data-f="enviados">Enviados</button></div>
           <div class="lista-cab"><span id="gruposInfo"></span><span class="row" style="gap:8px"><button class="btn ghost" style="padding:3px 12px" id="btnCopiarPases"><i data-i="link" style="width:16px;height:16px"></i>Copiar links</button><button class="btn" style="padding:3px 14px" id="btnNuevoGrupo"><i data-i="plus" style="width:16px;height:16px"></i>Grupo</button></span></div>
-          <details class="acordeon hidden" id="sinGrupo">
-            <summary><span>Confirmados sin grupo</span><span class="pill warn" id="sinGrupoN"></span></summary>
+          <details class="acordeon hidden" id="sinGrupo" open>
+            <summary><span>Confirmaron y no tienen pase</span><span class="pill warn" id="sinGrupoN"></span></summary>
             <div style="padding:0 16px 12px">
-              <div class="small muted" style="margin-bottom:6px">No tienen pase hasta estar en un grupo. «Pase solo» le arma un grupo para él/ella.</div>
+              <div class="small muted" style="margin-bottom:6px">Los que van solos (o todavía no están en un grupo). «Crear pase» le arma su pase individual; si va con alguien, sumalo a un grupo.</div>
               <div id="sinGrupoLista"></div>
             </div>
           </details>
@@ -1700,34 +1704,60 @@
     }
   });
 
+  // Filtro de «Grupos y pases»: todos, sin enviar (con confirmados y el pase
+  // sin mandar) o enviados.
+  let filtroPases = 'todos';
+  const tieneConfirmados = g => miembrosDe(g.id).some(i => i.confirmado);
+  const fechaCorta = f => new Date(f).toLocaleDateString('es-AR', { day: 'numeric', month: 'short' });
+
   function pintarGrupos() {
     const q = norm($('#buscarGrupo').value.trim());
-    const lista = grupos.filter(g => !q || norm(g.nombre).includes(q) || miembrosDe(g.id).some(i => norm(i.nombre).includes(q)));
-    const conPase = grupos.filter(g => miembrosDe(g.id).some(i => i.confirmado)).length;
-    $('#gruposInfo').textContent = grupos.length ? `${grupos.length} grupo${grupos.length === 1 ? '' : 's'} · ${conPase} con confirmados` : '';
+    const lista = grupos.filter(g => !q || norm(g.nombre).includes(q) || miembrosDe(g.id).some(i => norm(i.nombre).includes(q)))
+      .filter(g => filtroPases === 'todos' || (filtroPases === 'enviados' ? !!g.enviado : !g.enviado && tieneConfirmados(g)));
+    const conPase = grupos.filter(tieneConfirmados);
+    const enviados = grupos.filter(g => g.enviado).length;
+    const faltan = conPase.filter(g => !g.enviado).length;
+    $('#gruposInfo').textContent = grupos.length ? `${grupos.length} pase${grupos.length === 1 ? '' : 's'} · ${enviados} enviado${enviados === 1 ? '' : 's'}` + (faltan ? ` · ${faltan} por enviar` : '') : '';
     $('#listaGrupos').innerHTML = lista.length ? lista.map(g => {
       const m = miembrosDe(g.id);
       const conf = m.filter(i => i.confirmado).length;
       const menores = m.filter(i => i.menor).length;
-      return `<div class="item grupo-item" data-id="${g.id}">
+      const estado = m.length === 1 ? (conf ? 'Pase individual · confirmó' : 'Pase individual · sin confirmar')
+        : `${conf} de ${m.length} confirmados${menores ? ` · ${menores} menor${menores > 1 ? 'es' : ''}` : ''}`;
+      return `<div class="item grupo-item${g.enviado ? ' ya-enviado' : ''}" data-id="${g.id}">
         <div class="row"><div class="grow" style="min-width:0"><div class="item-nombre">${esc(g.nombre)}</div>
-          <div class="small muted">${conf} de ${m.length} confirmados${menores ? ` · ${menores} menor${menores > 1 ? 'es' : ''}` : ''}</div></div>
+          <div class="small muted">${estado}</div></div>
           <button class="mini" data-acc="editar" aria-label="Editar grupo">${icono('edit')}</button></div>
-        <div class="miembros">${m.map(i => `<span class="${i.confirmado ? 'si' : ''}">${i.confirmado ? '✓ ' : ''}${esc(i.nombre)}${i.menor ? ' (menor)' : ''}</span>`).join(' · ')}</div>
+        <div class="miembros">${m.length === 1 ? '' : m.map(i => `<span class="${i.confirmado ? 'si' : ''}">${i.confirmado ? '✓ ' : ''}${esc(i.nombre)}${i.menor ? ' (menor)' : ''}</span>`).join(' · ')}</div>
         <div class="acc">
           <button class="btn ghost" data-acc="enviar" ${conf ? '' : 'disabled title="Nadie confirmó todavía"'}>${icono('send')}Enviar pase</button>
           <button class="btn ghost" data-acc="copiar">${icono('link')}Copiar link</button>
           <a class="btn ghost" data-acc="ver" href="${esc(linkPase(g.codigo))}" target="_blank" rel="noopener">${icono('eye')}Ver</a>
+          <button class="btn ghost enviado${g.enviado ? ' si' : ''}" data-acc="marcar" title="${g.enviado ? 'Tocá para desmarcar' : 'Marcalo si lo mandaste por otro lado'}">${g.enviado ? icono('check') + 'Enviado ' + esc(fechaCorta(g.enviado)) : 'Marcar enviado'}</button>
         </div>
       </div>`;
-    }).join('') : '<div class="estado-vacio">' + (grupos.length ? 'Ningún grupo coincide.' : 'Todavía no hay grupos. Tocá «+ Grupo» para armar el primero.') + '</div>';
+    }).join('') : '<div class="estado-vacio">' + (!grupos.length ? 'Todavía no hay grupos. Tocá «+ Grupo» para armar el primero.'
+      : filtroPases === 'sin' && !q ? 'No queda ningún pase por enviar 🎉' : filtroPases === 'enviados' && !q ? 'Todavía no marcaste ningún pase como enviado.' : 'Ningún grupo coincide.') + '</div>';
 
     const sueltos = invitados.filter(i => i.confirmado && !i.grupo);
     $('#sinGrupo').classList.toggle('hidden', !sueltos.length);
     $('#sinGrupoN').textContent = sueltos.length;
-    $('#sinGrupoLista').innerHTML = sueltos.map(i => `<div class="miembro"><span class="grow">${esc(i.nombre)}</span><button class="btn ghost" style="padding:3px 12px" data-solo="${i.fila}">Pase solo</button></div>`).join('');
+    $('#sinGrupoLista').innerHTML = sueltos.map(i => `<div class="miembro"><span class="grow">${esc(i.nombre)}</span><button class="btn ghost" style="padding:3px 12px" data-solo="${i.fila}">Crear pase</button></div>`).join('');
   }
   $('#buscarGrupo').addEventListener('input', pintarGrupos);
+  $('#filtroPases').addEventListener('click', e => {
+    const b = e.target.closest('[data-f]');
+    if (!b) return;
+    filtroPases = b.dataset.f;
+    $('#filtroPases').querySelectorAll('.chip').forEach(x => x.classList.toggle('on', x === b));
+    pintarGrupos();
+  });
+
+  async function marcarEnviado(g, enviado) {
+    const d = await gas('adminMarcarPaseEnviado', { id: g.id, enviado });
+    g.enviado = d.enviado;
+    pintarGrupos();
+  }
 
   async function mensajeWhatsapp(g) {
     if (!textosPase) {
@@ -1750,6 +1780,14 @@
       // Sin teléfonos guardados: WhatsApp pregunta a quién mandarlo.
       const texto = await mensajeWhatsapp(g);
       window.open('https://wa.me/?text=' + encodeURIComponent(texto), '_blank', 'noopener');
+      // Se marca solo; si al final no se mandó, se desmarca tocando «Enviado».
+      if (!g.enviado) marcarEnviado(g, true).catch(err => toast(err.message));
+    }
+    if (b.dataset.acc === 'marcar') {
+      if (g.enviado && !(await confirmar('¿Desmarcar el pase de ' + g.nombre + '?', 'Vuelve a quedar como «sin enviar».', 'Sí, desmarcar'))) return;
+      b.disabled = true;
+      try { await marcarEnviado(g, !g.enviado); toast(g.enviado ? 'Marcado como enviado' : 'Desmarcado'); }
+      catch (err) { b.disabled = false; toast(err.message); }
     }
   });
 

@@ -396,3 +396,9 @@ Varias imágenes provistas por el usuario venían con fondos que no eran transpa
 - Lector: `BarcodeDetector` del navegador (Chrome en Android) y, si no está (Safari en iPhone), `puerta/jsQR.js` (jsQR 1.4.0, Apache-2.0) sobre cada cuadro achicado a 480 px.
 - Acepta el link del pase (`/pase/?c=…`) o el código solo; otro QR avisa «Ese QR no es un pase de la boda».
 - Probado con cámara simulada mostrando un QR de pase, por los dos caminos (detector y jsQR).
+
+## Pases individuales y control de enviados (2026-12-04) — publicado
+- Los que van solos: «Confirmaron y no tienen pase» (abierto por defecto en Grupos y pases) → «Crear pase» arma un grupo de 1. La tarjeta muestra «Pase individual» y no repite el nombre.
+- `grupos.enviado` (migración 0005, fecha ISO o NULL). «Enviar pase» lo marca solo; botón «Marcar enviado» / «✓ Enviado 4 dic» (tocar para desmarcar, con confirmación). Acción `adminMarcarPaseEnviado {id, enviado}`.
+- Filtros Todos / Sin enviar (con confirmados y sin mandar) / Enviados; cabecera «N pases · N enviados · N por enviar».
+- «Generar link nuevo» vuelve el pase a «sin enviar» (el link viejo deja de andar).

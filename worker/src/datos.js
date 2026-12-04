@@ -497,8 +497,17 @@ async function getPase(env, codigo) {
 }
 
 async function adminListarGrupos(env) {
-  const { results } = await env.DB.prepare('SELECT id, nombre, codigo FROM grupos ORDER BY nombre').all();
+  const { results } = await env.DB.prepare('SELECT id, nombre, codigo, enviado FROM grupos ORDER BY nombre').all();
   return { ok: true, grupos: results };
+}
+
+// Control de a quién ya se le mandó el pase: { id, enviado: true|false }.
+async function adminMarcarPaseEnviado(env, params) {
+  const id = Number(params.id);
+  if (!Number.isInteger(id)) return { ok: false, error: 'Falta el grupo' };
+  const enviado = params.enviado === true ? new Date().toISOString() : null;
+  const r = await env.DB.prepare('UPDATE grupos SET enviado = ? WHERE id = ?').bind(enviado, id).run();
+  return r.meta.changes ? { ok: true, enviado } : { ok: false, error: 'Ese grupo ya no existe: recargá' };
 }
 
 // { id (vacío = nuevo), nombre, miembros: [{ fila, menor }] }. Los que
@@ -548,7 +557,7 @@ async function adminBorrarGrupo(env, params) {
 async function adminNuevoCodigoGrupo(env, params) {
   const id = Number(params.id);
   const codigo = nuevoCodigo();
-  const r = await env.DB.prepare('UPDATE grupos SET codigo = ? WHERE id = ?').bind(codigo, id).run();
+  const r = await env.DB.prepare('UPDATE grupos SET codigo = ?, enviado = NULL WHERE id = ?').bind(codigo, id).run();
   return r.meta.changes ? { ok: true, codigo } : { ok: false, error: 'Ese grupo ya no existe: recargá' };
 }
 
@@ -680,6 +689,7 @@ export async function manejarApi(request, env, url, responder) {
     adminGuardarGrupo: () => adminGuardarGrupo(env, params),
     adminBorrarGrupo: () => adminBorrarGrupo(env, params),
     adminNuevoCodigoGrupo: () => adminNuevoCodigoGrupo(env, params),
+    adminMarcarPaseEnviado: () => adminMarcarPaseEnviado(env, params),
     adminCambiarClavePuerta: () => adminCambiarClavePuerta(env, params),
     adminEstadoPuerta: () => adminEstadoPuerta(env),
     adminBorrarCanciones: () => adminBorrarCanciones(env, params),
