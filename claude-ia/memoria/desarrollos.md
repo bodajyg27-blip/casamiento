@@ -390,3 +390,9 @@ Varias imágenes provistas por el usuario venían con fondos que no eran transpa
 - Worker: `GET ?tipo=menus` (público) y `adminGuardarMenus { menus, renombres }`, en `config.Menus`. Sin fila, usa los de siempre (Menú estándar, Sin TACC, Vegetariano, Vegano, Infantil solo menores).
 - Renombrar pasa a los que ya la eligieron al nombre nuevo. Borrar no les quita la opción elegida: se sigue viendo en su ficha.
 - La invitación lee las opciones al cargar; a los menores les preselecciona la primera «solo menores» y a los mayores la primera de las demás. «Menú especial» en el admin es cualquier opción distinta de esa primera.
+
+## Lector de QR en /puerta (2026-12-04) — publicado
+- Botón «Escanear pase»: abre la cámara de atrás en pantalla completa, lee el QR del pase y muestra en una hoja el grupo con «Ingresa / Deshacer» por persona, «Ingresan los N», «Cerrar» y «Escanear otro». Ya no depende de la app de cámara del celular.
+- Lector: `BarcodeDetector` del navegador (Chrome en Android) y, si no está (Safari en iPhone), `puerta/jsQR.js` (jsQR 1.4.0, Apache-2.0) sobre cada cuadro achicado a 480 px.
+- Acepta el link del pase (`/pase/?c=…`) o el código solo; otro QR avisa «Ese QR no es un pase de la boda».
+- Probado con cámara simulada mostrando un QR de pase, por los dos caminos (detector y jsQR).

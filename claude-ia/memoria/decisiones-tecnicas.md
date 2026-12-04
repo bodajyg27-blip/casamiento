@@ -371,3 +371,8 @@ Se usa Swift/AVFoundation porque en la Mac no hay ffmpeg y los presets de `avcon
 ## Aire en las secciones con marco (2026-12-03)
 - `.card-fondo` lleva padding propio arriba (`clamp(80px, 11vh, 130px)`) y abajo (`clamp(130px, 20vh, 210px)`) para que el contenido no quede sobre los adornos de `fondohorizontal.webp`.
 - El carrusel tiene más padding abajo que arriba (el contenido sube) y la foto 4:5 se limita a `min(100%, 50svh)` de ancho, así entra entera con los puntos en pantallas bajas.
+
+## Lector de QR propio en la puerta (2026-12-04)
+- Antes, la puerta dependía de escanear con la app de cámara y abrir el pase en el mismo navegador donde estaba la clave (en iPhone, la cámara abre Safari, que puede no ser el mismo navegador). Con el lector dentro de /puerta eso deja de importar.
+- jsQR va copiado en `puerta/` (no CDN) para que funcione aunque la conexión del salón sea mala, y solo se carga en /puerta.
+- `getUserMedia` exige HTTPS: anda en bodajyg.site y en localhost, no en http por IP.

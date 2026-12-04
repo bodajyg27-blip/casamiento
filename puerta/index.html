@@ -36,7 +36,22 @@
   .mini.hecho { background: transparent; color: var(--olive); }
   a.mini { text-decoration: none; }
   .error { color: var(--danger); margin-top: 10px; }
-  .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: #2f3318; color: var(--cream); padding: 10px 18px; border-radius: 20px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  /* Lector de QR (pantalla completa) y resultado del pase escaneado */
+  .btn-escanear { width: 100%; margin-top: 14px; padding: 16px; font-size: 21px; display: flex; align-items: center; justify-content: center; gap: 10px; }
+  .btn-escanear svg { width: 26px; height: 26px; }
+  .lector { position: fixed; inset: 0; background: #000; z-index: 20; display: flex; flex-direction: column; }
+  .lector video { flex: 1; width: 100%; min-height: 0; object-fit: cover; }
+  .lector .marco { position: absolute; left: 50%; top: 42%; width: min(70vw, 300px); aspect-ratio: 1; transform: translate(-50%, -50%); border: 3px solid rgba(246,245,230,.9); border-radius: 18px; box-shadow: 0 0 0 100vmax rgba(0,0,0,.45); pointer-events: none; }
+  .lector .ayuda { position: absolute; left: 0; right: 0; top: calc(42% + min(35vw, 150px) + 18px); text-align: center; color: #f6f5e6; font-size: 18px; padding: 0 20px; }
+  .lector .pie { padding: 16px; background: #000; }
+  .lector .pie .btn { width: 100%; background: #f6f5e6; color: #2f3318; }
+  .hoja { position: fixed; inset: 0; background: rgba(30,31,24,.55); z-index: 30; display: flex; align-items: flex-end; justify-content: center; }
+  .hoja .caja { width: 100%; max-width: 520px; max-height: 92vh; overflow: auto; background: var(--cream); border-radius: 22px 22px 0 0; padding: 18px 18px 22px; }
+  .hoja h2 { font-size: 26px; color: var(--olive); }
+  .hoja .acciones { display: flex; gap: 10px; margin-top: 14px; }
+  .hoja .acciones .btn { flex: 1; }
+  .hoja .aviso { font-size: 18px; margin-top: 8px; }
+  .toast { z-index: 40; position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: #2f3318; color: var(--cream); padding: 10px 18px; border-radius: 20px; opacity: 0; transition: opacity .2s; pointer-events: none; }
   .toast.ver { opacity: 1; }
 </style>
 </head>
@@ -62,10 +77,7 @@
     </div>
     <div class="bar"><span id="barra" style="width:0"></span></div>
 
-    <div class="card">
-      <b>Con el pase</b>
-      <p class="small muted" style="margin-top:4px">Escaneá el QR del pase con la cámara de este celular: se abre el pase y ahí marcás quién entra. Abrí esta página en el mismo navegador que usa la cámara (Safari en iPhone, Chrome en Android).</p>
-    </div>
+    <button class="btn btn-escanear" id="btnEscanear"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 12h10"/></svg>Escanear pase</button>
 
     <div class="card">
       <b>Sin el pase</b>
@@ -76,6 +88,28 @@
 </main>
 <div class="toast" id="toast"></div>
 
+<!-- Lector: la cámara de atrás, busca el QR del pase -->
+<div class="lector oculto" id="lector">
+  <video id="video" playsinline muted></video>
+  <div class="marco"></div>
+  <div class="ayuda">Apuntá al QR del pase</div>
+  <div class="pie"><button class="btn" id="btnCancelarLector">Cancelar</button></div>
+</div>
+
+<!-- Resultado: el grupo del pase escaneado, para marcar quién entra -->
+<div class="hoja oculto" id="hoja">
+  <div class="caja">
+    <h2 id="hojaGrupo"></h2>
+    <div id="hojaPersonas" style="margin-top:6px"></div>
+    <button class="btn oculto" id="btnHojaTodos" style="width:100%;margin-top:12px"></button>
+    <div class="acciones">
+      <button class="btn sec" id="btnHojaCerrar">Cerrar</button>
+      <button class="btn" id="btnHojaOtro">Escanear otro</button>
+    </div>
+  </div>
+</div>
+
+<script src="jsQR.js"></script>
 <script>
   // Rol «puerta»: entra con su propia clave (no la del panel). Sirve para
   // ver los pases y marcar quién ingresó. La clave queda en este navegador
@@ -180,6 +214,148 @@
       toast('No se pudo: ' + err.message);
     }
   });
+
+  // ---------- Lector de QR ----------
+  // Usa el lector del navegador (BarcodeDetector, Chrome en Android) y si no
+  // hay (Safari en iPhone), jsQR sobre una foto chica de cada cuadro.
+  let flujo = null, buscando = false, detector = null;
+  if ('BarcodeDetector' in window) {
+    try { detector = new BarcodeDetector({ formats: ['qr_code'] }); } catch (err) { detector = null; }
+  }
+  const lienzo = document.createElement('canvas');
+  const ctx = lienzo.getContext('2d', { willReadFrequently: true });
+
+  // El código del pase sale del link del QR (…/pase/?c=XXXX) o del texto solo.
+  function codigoDe(texto) {
+    try {
+      const u = new URL(texto);
+      if (/\/pase(\/(index\.html)?)?$/.test(u.pathname) && u.searchParams.get('c')) return u.searchParams.get('c');
+    } catch (err) {}
+    return /^[A-Za-z0-9]{8,20}$/.test(texto.trim()) ? texto.trim() : '';
+  }
+
+  async function abrirLector() {
+    $('#hoja').classList.add('oculto');
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { toast('Este navegador no puede usar la cámara'); return; }
+    try {
+      flujo = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+    } catch (err) {
+      toast('Sin permiso para la cámara: habilitala para esta página');
+      return;
+    }
+    const v = $('#video');
+    v.srcObject = flujo;
+    await v.play().catch(() => {});
+    $('#lector').classList.remove('oculto');
+    buscando = true;
+    buscar();
+  }
+
+  function cerrarLector() {
+    buscando = false;
+    if (flujo) flujo.getTracks().forEach(t => t.stop());
+    flujo = null;
+    $('#video').srcObject = null;
+    $('#lector').classList.add('oculto');
+  }
+
+  async function leerCuadro(v) {
+    if (detector) {
+      const r = await detector.detect(v);
+      return r.length ? r[0].rawValue : '';
+    }
+    if (typeof jsQR !== 'function') return '';
+    const ancho = 480, alto = Math.round(v.videoHeight * ancho / v.videoWidth);
+    lienzo.width = ancho; lienzo.height = alto;
+    ctx.drawImage(v, 0, 0, ancho, alto);
+    const img = ctx.getImageData(0, 0, ancho, alto);
+    const r = jsQR(img.data, ancho, alto, { inversionAttempts: 'dontInvert' });
+    return r ? r.data : '';
+  }
+
+  async function buscar() {
+    if (!buscando) return;
+    const v = $('#video');
+    if (v.readyState >= 2 && v.videoWidth) {
+      try {
+        const texto = await leerCuadro(v);
+        if (texto && buscando) {
+          const c = codigoDe(texto);
+          if (c) { cerrarLector(); if (navigator.vibrate) navigator.vibrate(80); mostrarPase(c); return; }
+          toast('Ese QR no es un pase de la boda');
+        }
+      } catch (err) {}
+    }
+    setTimeout(buscar, 180);
+  }
+
+  $('#btnEscanear').addEventListener('click', abrirLector);
+  $('#btnCancelarLector').addEventListener('click', cerrarLector);
+
+  // ---------- Pase escaneado ----------
+  let pase = null;
+  async function mostrarPase(c) {
+    $('#hojaGrupo').textContent = 'Buscando el pase…';
+    $('#hojaPersonas').innerHTML = '';
+    $('#btnHojaTodos').classList.add('oculto');
+    $('#hoja').classList.remove('oculto');
+    try {
+      pase = await api({ tipo: 'puertaPase', c });
+      pintarPase();
+    } catch (err) {
+      pase = null;
+      if (err.message === 'No autorizado') { $('#hoja').classList.add('oculto'); $('#btnSalir').click(); toast('La clave de la puerta cambió: volvé a entrar'); return; }
+      $('#hojaGrupo').textContent = err.message === 'Pase inválido' ? 'Pase inválido' : 'No se pudo leer el pase';
+      $('#hojaPersonas').innerHTML = '<p class="aviso muted">' + (err.message === 'Pase inválido' ? 'Este QR no corresponde a ningún grupo. Buscalos por nombre.' : esc(err.message)) + '</p>';
+    }
+  }
+
+  function pintarPase() {
+    $('#hojaGrupo').textContent = pase.grupo;
+    if (!pase.personas.length) {
+      $('#hojaPersonas').innerHTML = '<p class="aviso muted">Nadie de este grupo confirmó asistencia.</p>';
+      $('#btnHojaTodos').classList.add('oculto');
+      return;
+    }
+    $('#hojaPersonas').innerHTML = pase.personas.map((p, i) => `
+      <div class="persona">
+        <div class="grow"><b>${esc(p.nombre)}</b>${p.menor ? ' <span class="small muted">(menor)</span>' : ''}
+          ${p.ingreso ? `<div class="ing">ingresó ${esc(hora(p.ingreso))}</div>` : ''}</div>
+        <button class="mini${p.ingreso ? ' hecho' : ''}" data-i="${i}">${p.ingreso ? 'Deshacer' : 'Ingresa'}</button>
+      </div>`).join('');
+    const faltan = pase.personas.filter(p => !p.ingreso);
+    $('#btnHojaTodos').textContent = 'Ingresan los ' + faltan.length;
+    $('#btnHojaTodos').classList.toggle('oculto', faltan.length < 2);
+  }
+
+  async function marcarPase(personasM, ingreso) {
+    document.querySelectorAll('#hoja button').forEach(b => { b.disabled = true; });
+    try {
+      const d = await api({ tipo: 'puertaIngreso', ids: personasM.map(p => p.id), ingreso });
+      personasM.forEach(p => {
+        p.ingreso = ingreso ? d.fecha : null;
+        const enLista = personas.find(x => x.id === p.id);
+        if (enLista) enLista.ingreso = p.ingreso;
+      });
+      toast(ingreso ? (personasM.length > 1 ? 'Ingresaron ' + personasM.length : 'Ingresó ' + personasM[0].nombre) : 'Ingreso deshecho');
+      pintarPase();
+      pintar();
+    } catch (err) {
+      toast('No se pudo: ' + err.message);
+    } finally {
+      document.querySelectorAll('#hoja button').forEach(b => { b.disabled = false; });
+    }
+  }
+
+  $('#hojaPersonas').addEventListener('click', e => {
+    const b = e.target.closest('button[data-i]');
+    if (!b || !pase) return;
+    const p = pase.personas[Number(b.dataset.i)];
+    marcarPase([p], !p.ingreso);
+  });
+  $('#btnHojaTodos').addEventListener('click', () => { if (pase) marcarPase(pase.personas.filter(p => !p.ingreso), true); });
+  $('#btnHojaCerrar').addEventListener('click', () => { $('#hoja').classList.add('oculto'); cargar(); });
+  $('#btnHojaOtro').addEventListener('click', abrirLector);
 
   if (clave) { verPanel(true); cargar(); }
 </script>
