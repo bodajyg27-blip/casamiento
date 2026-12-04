@@ -274,13 +274,28 @@ async function idDeInvitado(env, fila, nombreOriginal) {
   return g ? g.id : 0;
 }
 
+// Deshacer una confirmación (se equivocó, avisó que no viene, la confirmaron
+// por error). Vuelve a «pendiente»: puede confirmar de nuevo desde la
+// invitación. Si «Pagado» estaba en NO vuelve a AUN NO CONFIRMADO; si ya
+// pagó, se respeta. El menú queda guardado por si vuelve a confirmar.
+async function adminDesconfirmarInvitado(env, params) {
+  const id = await idDeInvitado(env, params.fila, params.nombre);
+  if (!id) return { ok: false, error: 'No se encontró ese invitado: la lista cambió, recargá' };
+  await env.DB.batch([
+    env.DB.prepare(`UPDATE invitados SET confirmado = 0, fecha_confirmacion = NULL,
+      pago = CASE WHEN pago = 'NO' THEN ? ELSE pago END WHERE id = ?`).bind(PAGO_POR_DEFECTO, id),
+    env.DB.prepare('DELETE FROM ingresos WHERE invitado_id = ?').bind(id)
+  ]);
+  return { ok: true };
+}
+
 async function adminGuardarInvitado(env, params) {
   const nombre = String(params.nombre || '').trim().slice(0, 100);
   if (!nombre) return { ok: false, error: 'Falta el nombre' };
   const norm = normalizarTexto(nombre);
   // "tipo" ya lleva el nombre de la acción: el del invitado viaja como "tipoInvitado".
   const tipo = TIPOS_INVITADO.includes(params.tipoInvitado) ? params.tipoInvitado : 'Invitado';
-  // El admin puede CONFIRMAR pero no desconfirmar.
+  // Confirmar viaja acá; desconfirmar es aparte (adminDesconfirmarInvitado).
   const confirmar = params.confirmado === true;
   const restricciones = Array.isArray(params.restricciones) ? params.restricciones.map(String).join(', ').slice(0, 300) : '';
   const detalle = String(params.detalle || '').trim().slice(0, 300);
@@ -681,6 +696,7 @@ export async function manejarApi(request, env, url, responder) {
     adminListarInvitados: () => adminListarInvitados(env),
     adminGuardarInvitado: () => adminGuardarInvitado(env, params),
     adminBorrarInvitado: () => adminBorrarInvitado(env, params),
+    adminDesconfirmarInvitado: () => adminDesconfirmarInvitado(env, params),
     adminGuardarRegalo: () => adminGuardarRegalo(env, params),
     adminGuardarTextos: () => adminGuardarTextos(env, params),
     adminListarCanciones: () => adminListarCanciones(env),

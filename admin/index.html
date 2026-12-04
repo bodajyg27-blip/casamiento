@@ -772,12 +772,12 @@
       <h3><span id="shTitulo">Editar invitado</span><button class="mini" data-cerrar="ovInvitado"><i data-i="x"></i></button></h3>
       <div class="campo"><label for="iNombre">Nombre completo</label><input id="iNombre" autocomplete="off" maxlength="100"></div>
       <div class="campo"><label>Tipo de invitación</label><div class="seg" id="iTipo"><button data-v="Familiar">Familiar</button><button data-v="Invitado">Invitado</button></div></div>
-      <!-- Se puede CONFIRMAR desde acá (con aviso previo) pero no desconfirmar: una vez confirmado queda fijo. -->
-      <div class="sw"><div><b>Confirmó asistencia</b><div class="small muted" id="iFecha"></div><div class="small muted" id="iConfNota"></div></div><span class="pill ok hidden" id="iConfEstado">SÍ</span><button class="toggle" id="iConf" aria-label="Confirmar asistencia"></button></div>
+      <!-- Confirmar se guarda con «Guardar» (con aviso previo); desconfirmar es inmediato, con su propio aviso. -->
+      <div class="sw"><div><b>Confirmó asistencia</b><div class="small muted" id="iFecha"></div><div class="small muted" id="iConfNota"></div></div><button class="btn ghost hidden" style="padding:4px 12px;font-size:15px;flex:none" id="iDesconf">Desconfirmar</button><button class="toggle" id="iConf" aria-label="Confirmar asistencia"></button></div>
       <!-- Dato interno: solo se ve acá, en el detalle. No está en la lista, en los filtros, en el CSV ni en lo que ven los invitados. -->
       <div class="campo" style="margin-top:2px"><label for="iPago">Pagado</label><select id="iPago"></select></div>
       <!-- Solo si el Sheet tiene la columna "Capitán" (el servidor avisa). También dato interno. -->
-      <div class="campo" id="iCapFila" style="margin-top:2px"><label for="iCap">Capitán</label><select id="iCap"><option value="NO">NO</option><option value="SI">SI</option></select><div class="ayuda"><span>SI escribe una C en el Sheet; NO la saca</span></div></div>
+      <div class="campo" id="iCapFila" style="margin-top:2px"><label for="iCap">Capitán</label><select id="iCap"><option value="NO">NO</option><option value="SI">SI</option></select></div>
       <div class="campo" style="margin-top:6px"><label>Menú</label><div class="restr" id="iRestr"></div></div>
       <div class="campo"><label for="iDetalle">Alergias o aclaraciones (opcional)</label><textarea id="iDetalle" rows="2" maxlength="300" placeholder="Ej.: alergia a los frutos secos"></textarea></div>
       <div class="acciones"><button class="btn" id="iGuardar">Guardar</button></div>
@@ -1522,11 +1522,11 @@
     $('#iDetalle').value = inv ? inv.detalle : '';
     const confirmo = !!(inv && inv.confirmado);
     $('#iFecha').textContent = confirmo ? 'Confirmó el ' + fmtDiaMes(inv.fecha) : 'Todavía no confirmó';
-    // Confirmado: queda fijo (solo la etiqueta). Sin confirmar: el interruptor.
+    // Confirmado: botón «Desconfirmar». Sin confirmar: el interruptor.
     $('#iConfNota').textContent = confirmo
-      ? 'Ya confirmó: no se puede desconfirmar desde el panel'
+      ? ''
       : 'Lo confirma el invitado desde su invitación, o podés confirmarlo vos';
-    $('#iConfEstado').classList.toggle('hidden', !confirmo);
+    $('#iDesconf').classList.toggle('hidden', !confirmo);
     $('#iConf').classList.toggle('hidden', confirmo);
     formConf = false;
     $('#iCap').value = inv && inv.capitan ? 'SI' : 'NO';
@@ -1539,13 +1539,28 @@
   }
 
   // Prender "Confirmó asistencia" solo lo deja pedido: el aviso aparece al
-  // tocar Guardar (ver más abajo), porque una vez guardado no se puede deshacer.
+  // tocar Guardar (ver más abajo), para que no se confirme sin querer.
   $('#iConf').addEventListener('click', () => {
     formConf = !formConf;
     $('#iConfNota').textContent = formConf
       ? 'Se confirma al tocar Guardar (antes te va a preguntar)'
       : 'Lo confirma el invitado desde su invitación, o podés confirmarlo vos';
     pintarFormInvitado();
+  });
+  $('#iDesconf').addEventListener('click', async () => {
+    if (!editando) return;
+    const ok = await confirmar('¿Desconfirmar a ' + editando.nombre + '?',
+      'Vuelve a quedar pendiente y puede confirmar de nuevo desde la invitación. Si Pagado está en NO, pasa a AUN NO CONFIRMADO. Los otros cambios de esta hoja sin guardar se pierden.', 'Sí, desconfirmar');
+    if (!ok) return;
+    const b = $('#iDesconf');
+    b.disabled = true;
+    try {
+      await gas('adminDesconfirmarInvitado', { fila: editando.fila, nombre: editando.nombre });
+      cerrar('ovInvitado');
+      toast(editando.nombre + ' quedó pendiente');
+      await cargarInvitados();
+    } catch (err) { toast(err.message); }
+    finally { b.disabled = false; }
   });
   $('#iTipo').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { formTipo = b.dataset.v; pintarFormInvitado(); } });
   $('#iRestr').addEventListener('click', e => {
@@ -1563,7 +1578,7 @@
     // dice que no, no se guarda nada y la hoja sigue abierta.
     if (editando && !editando.confirmado && formConf) {
       const seguir = await confirmar('¿Confirmar la asistencia de ' + editando.nombre + '?',
-        'Vas a confirmar a este invitado. Queda confirmado y no se puede desconfirmar desde el panel. Si Pagado está en AUN NO CONFIRMADO, pasa a NO.', 'Sí, confirmar');
+        'Vas a confirmar a este invitado (después se puede desconfirmar). Si Pagado está en AUN NO CONFIRMADO, pasa a NO.', 'Sí, confirmar');
       if (!seguir) return;
     }
     const btn = $('#iGuardar');
@@ -1582,7 +1597,7 @@
       // "Pagado" solo viaja si se cambió: así nunca se pisa un valor que el
       // panel no entiende. Un invitado nuevo lo recibe del servidor (AUN NO CONFIRMADO).
       if (editando && $('#iPago').value !== editando.pago) datos.pago = $('#iPago').value;
-      // "Confirmó" solo viaja para confirmar (nunca para desconfirmar).
+      // "Confirmó" solo viaja para confirmar (desconfirmar va por su botón).
       if (editando && !editando.confirmado && formConf) datos.confirmado = true;
       // Lo mismo con "Capitán": solo viaja si se cambió (y si el Sheet tiene la columna).
       const esCapitan = $('#iCap').value === 'SI';

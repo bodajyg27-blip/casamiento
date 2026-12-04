@@ -402,3 +402,7 @@ Varias imágenes provistas por el usuario venían con fondos que no eran transpa
 - `grupos.enviado` (migración 0005, fecha ISO o NULL). «Enviar pase» lo marca solo; botón «Marcar enviado» / «✓ Enviado 4 dic» (tocar para desmarcar, con confirmación). Acción `adminMarcarPaseEnviado {id, enviado}`.
 - Filtros Todos / Sin enviar (con confirmados y sin mandar) / Enviados; cabecera «N pases · N enviados · N por enviar».
 - «Generar link nuevo» vuelve el pase a «sin enviar» (el link viejo deja de andar).
+
+## Desconfirmar desde el admin (2026-12-04) — publicado
+- Antes era una regla: «una vez confirmado queda fijo». Ahora la ficha del invitado tiene «Desconfirmar» (con aviso). Acción `adminDesconfirmarInvitado {fila, nombre}`: confirmado=0, sin fecha, Pagado NO → AUN NO CONFIRMADO (si pagó se respeta), borra su ingreso. El menú queda guardado. Puede volver a confirmar desde la invitación.
+- Se sacó la ayuda vieja de Capitán («escribe una C en el Sheet»).
