@@ -194,7 +194,7 @@ const menuDe = v => Array.isArray(v) ? v.map(String).join(', ').slice(0, 300) : 
 async function confirmarInvitado(env, params) {
   const nombre = normalizarTexto(params.nombre);
   if (!nombre) return { success: false };
-  const quien = await env.DB.prepare('SELECT id, grupo_id, menor, confirmado FROM invitados WHERE nombre_norm = ?').bind(nombre).first();
+  const quien = await env.DB.prepare('SELECT id, nombre, grupo_id, menor, confirmado FROM invitados WHERE nombre_norm = ?').bind(nombre).first();
   if (!quien) return { success: false };
   if (quien.menor === 1 && quien.grupo_id != null) {
     const mayores = await env.DB.prepare('SELECT COUNT(*) AS n FROM invitados WHERE grupo_id = ? AND menor = 0').bind(quien.grupo_id).first();
@@ -229,10 +229,16 @@ async function confirmarInvitado(env, params) {
   // El pase del grupo, para mostrarlo apenas confirma. Solo si esta vez se
   // confirmó a alguien nuevo: volver a «confirmar» un nombre ya confirmado
   // no entrega el pase (si no, cualquiera que sepa un nombre lo obtendría).
+  // Quien va solo (sin grupo) recibe su pase individual, como «Crear pase»
+  // del admin.
   let pase = null;
-  if (r.meta.changes > 0 && quien.grupo_id != null && (quien.confirmado !== 1 || familia > 0)) {
-    const g = await env.DB.prepare('SELECT codigo FROM grupos WHERE id = ?').bind(quien.grupo_id).first();
-    if (g) pase = g.codigo;
+  if (r.meta.changes > 0 && (quien.confirmado !== 1 || familia > 0)) {
+    if (quien.grupo_id != null) {
+      const g = await env.DB.prepare('SELECT codigo FROM grupos WHERE id = ?').bind(quien.grupo_id).first();
+      if (g) pase = g.codigo;
+    } else {
+      pase = await crearPaseIndividual(env, quien);
+    }
   }
   return { success: r.meta.changes > 0, familia, menores: familia, pase };
 }
@@ -517,6 +523,19 @@ async function getPase(env, codigo) {
   const { results } = await env.DB.prepare('SELECT nombre, menor FROM invitados WHERE grupo_id = ? AND confirmado = 1 ORDER BY menor, nombre')
     .bind(grupo.id).all();
   return { ok: true, grupo: grupo.nombre, personas: results.map(p => ({ nombre: p.nombre, menor: p.menor === 1 })) };
+}
+
+// Grupo de 1 para alguien sin grupo. Si mientras tanto lo sumaron a otro
+// grupo, se descarta el nuevo y se usa el que tiene.
+async function crearPaseIndividual(env, quien) {
+  const codigo = nuevoCodigo();
+  const g = await env.DB.prepare('INSERT INTO grupos (nombre, codigo) VALUES (?, ?)').bind(String(quien.nombre).slice(0, 60), codigo).run();
+  const id = g.meta.last_row_id;
+  const u = await env.DB.prepare('UPDATE invitados SET grupo_id = ? WHERE id = ? AND grupo_id IS NULL').bind(id, quien.id).run();
+  if (u.meta.changes) return codigo;
+  await env.DB.prepare('DELETE FROM grupos WHERE id = ?').bind(id).run();
+  const otro = await env.DB.prepare('SELECT gr.codigo FROM invitados i JOIN grupos gr ON gr.id = i.grupo_id WHERE i.id = ?').bind(quien.id).first();
+  return otro ? otro.codigo : null;
 }
 
 async function adminListarGrupos(env) {

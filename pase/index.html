@@ -57,10 +57,35 @@
   .nota { font-size: 16px; color: #7d7a3f; padding: 0 40px 46px; }
   .mensaje { padding: 10px 40px 46px; font-size: 19px; }
   .oculto { display: none !important; }
-  /* Embebido en la invitación (al confirmar): solo la tarjeta. */
-  body.embed { background: none; padding: 6px 0 24px; min-height: 0; display: block; }
-  body.embed .pase { margin: 0 auto; }
+  /* Embebido en la invitación (al confirmar): solo la tarjeta, como un
+     ticket compacto (papel claro, QR en un recuadro blanco, nombres en
+     etiquetas). Nunca en modo puerta. */
+  body.embed { background: none; padding: 6px 10px 30px; min-height: 0; display: block; }
+  body.embed .pase {
+    margin: 0 auto; max-width: 360px; border-radius: 22px;
+    background: linear-gradient(180deg, #f8f6ef 0%, #efebe0 100%);
+    box-shadow: 0 18px 40px rgba(0,0,0,.28), 0 2px 6px rgba(0,0,0,.12);
+  }
+  body.embed .pase::before { content: ''; position: absolute; inset: 10px; border: 1px solid rgba(125,122,63,.22); border-radius: 15px; pointer-events: none; }
+  body.embed .pase-cab { padding: 30px 24px 14px; }
+  body.embed .novios { font-size: 38px; }
+  body.embed .titulo { font-size: 11px; letter-spacing: 5px; margin-top: 10px; }
+  body.embed .grupo { font-size: 22px; margin-top: 8px; }
+  body.embed .fecha { font-size: 15px; color: #6b6a4c; }
+  body.embed .corte { height: 14px; }
   body.embed .corte::before, body.embed .corte::after { display: none; }
+  body.embed .corte span { left: 28px; right: 28px; top: 6px; border-top: 1.5px dashed rgba(125,122,63,.35); }
+  body.embed .qr { padding: 14px 0 4px; }
+  body.embed .qr svg { width: 180px; height: 180px; padding: 12px; background: #fff; border-radius: 16px; box-shadow: 0 4px 16px rgba(60,58,30,.12); box-sizing: content-box; }
+  body.embed .lista { padding: 12px 24px 6px; text-align: center; }
+  body.embed .lista-titulo { font-size: 11px; letter-spacing: 4px; margin-bottom: 10px; }
+  body.embed #personas { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+  body.embed .persona { display: inline-flex; gap: 6px; padding: 5px 12px 5px 6px; border: 1px solid rgba(75,83,32,.18); border-radius: 16px; background: rgba(255,255,255,.55); }
+  body.embed .persona .nom { flex: none; font-size: 14px; }
+  body.embed .persona .menor { font-size: 13px; margin-left: 4px; }
+  body.embed .tilde { width: 18px; height: 18px; font-size: 11px; }
+  body.embed .nota { font-family: 'Special Elite', 'Courier New', monospace; font-size: 11px; letter-spacing: 3px; text-transform: uppercase; padding: 14px 28px 30px; }
+  body.embed .mensaje { padding: 10px 28px 30px; font-size: 17px; }
 
   /* ----- Modo puerta (el que escanea tiene la clave de la puerta) ----- */
   .puerta-barra { background: #4b5320; color: #f6f5e6; font-family: 'Special Elite', monospace; font-size: 13px; letter-spacing: 2px; padding: 8px 12px; display: flex; justify-content: space-between; align-items: center; }
@@ -124,9 +149,12 @@ Julieta &amp; Gabriel</div>
   const params = new URLSearchParams(location.search);
   const codigo = (params.get('c') || '').trim();
   const MODO_EDITOR = params.get('editor') === '1' && window.parent !== window;
-  if (params.get('embed') === '1' && window.parent !== window) document.body.classList.add('embed');
+  // Embebido en la invitación: es el pase del invitado, nunca modo puerta
+  // (aunque el celular tenga guardada la clave de la puerta).
+  const EMBED = params.get('embed') === '1' && window.parent !== window;
+  if (EMBED) document.body.classList.add('embed');
   const CLAVE_PUERTA = 'puerta-clave';
-  let clavePuerta = MODO_EDITOR ? '' : (localStorage.getItem(CLAVE_PUERTA) || '');
+  let clavePuerta = MODO_EDITOR || EMBED ? '' : (localStorage.getItem(CLAVE_PUERTA) || '');
   let datos = null;
 
   const $ = s => document.querySelector(s);
