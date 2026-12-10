@@ -195,10 +195,11 @@ Julieta &amp; Gabriel</div>
     ['cargando', 'vacio', 'invalido', 'errorRed', 'cuerpo'].forEach(x => $('#' + x).classList.toggle('oculto', x !== id));
   }
 
+  let qrActual = null;
   function pintarQr() {
     // Si la librería del QR no cargó, el pase se muestra igual (sin QR).
     if (typeof qrcode !== 'function') return;
-    const qr = qrcode(0, 'M');
+    const qr = qrActual = qrcode(0, 'M');
     qr.addData(location.origin + location.pathname + '?c=' + encodeURIComponent(codigo || 'ejemplo'));
     qr.make();
     $('#qr').innerHTML = qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
@@ -222,6 +223,126 @@ Julieta &amp; Gabriel</div>
     $('#btnTodos').classList.toggle('oculto', !puerta || faltan.length < 2);
     $('#btnTodos').textContent = 'Marcar ingreso de los ' + faltan.length;
     mostrar('cuerpo');
+    // La invitación ofrece descargarlo: la imagen queda lista de antemano
+    // (compartir en el celular tiene que salir directo del toque).
+    if (EMBED) window.paseImagen = generarImagen().catch(() => null);
+  }
+
+  // ---------- Imagen del pase (PNG 1080 px de ancho) ----------
+  // Se dibuja en un canvas con los mismos textos (editables) y el mismo QR.
+  function redondeado(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+  // Texto centrado con espaciado entre letras (sin depender de letterSpacing).
+  function anchoEsp(ctx, t, esp) { return [...t].reduce((s, c) => s + ctx.measureText(c).width, 0) + esp * Math.max(0, [...t].length - 1); }
+  function textoEsp(ctx, t, cx, y, esp) {
+    let x = cx - anchoEsp(ctx, t, esp) / 2;
+    ctx.textAlign = 'left';
+    [...t].forEach(c => { ctx.fillText(c, x, y); x += ctx.measureText(c).width + esp; });
+    ctx.textAlign = 'center';
+  }
+  function partir(ctx, t, max, esp) {
+    const lineas = [];
+    let linea = '';
+    String(t).split(/\s+/).filter(Boolean).forEach(p => {
+      const prueba = linea ? linea + ' ' + p : p;
+      if (linea && anchoEsp(ctx, prueba, esp) > max) { lineas.push(linea); linea = p; } else linea = prueba;
+    });
+    if (linea) lineas.push(linea);
+    return lineas;
+  }
+
+  async function generarImagen() {
+    const F = { script: '"Edwardian Script ITC", cursive', maq: '"Special Elite", "Courier New", monospace', serif: '"Cormorant Garamond", serif' };
+    try {
+      await Promise.all([`110px ${F.script}`, `30px ${F.maq}`, `600 60px ${F.serif}`, `40px ${F.serif}`].map(f => document.fonts.load(f)));
+    } catch (err) {}
+    const W = 1080, X = 60, CW = W - 2 * X, CX = W / 2, MAX = CW - 160;
+    const txt = sel => (document.querySelector(sel).textContent || '').trim();
+
+    // Dos pasadas: la primera solo mide el alto.
+    function dibujar(ctx, H) {
+      if (H) {
+        const fondo = ctx.createLinearGradient(0, 0, 0, H);
+        fondo.addColorStop(0, '#727869'); fondo.addColorStop(1, '#5b6157');
+        ctx.fillStyle = fondo; ctx.fillRect(0, 0, W, H);
+        const cardH = H - 2 * X;
+        ctx.save();
+        ctx.shadowColor = 'rgba(0,0,0,.3)'; ctx.shadowBlur = 50; ctx.shadowOffsetY = 20;
+        const papel = ctx.createLinearGradient(0, X, 0, X + cardH);
+        papel.addColorStop(0, '#f8f6ef'); papel.addColorStop(1, '#efebe0');
+        ctx.fillStyle = papel; redondeado(ctx, X, X, CW, cardH, 56); ctx.fill();
+        ctx.restore();
+        ctx.strokeStyle = 'rgba(125,122,63,.25)'; ctx.lineWidth = 2;
+        redondeado(ctx, X + 26, X + 26, CW - 52, cardH - 52, 34); ctx.stroke();
+      }
+      ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+      let y = X + 170;
+      ctx.fillStyle = '#4b5320'; ctx.font = `110px ${F.script}`;
+      ctx.fillText(txt('.novios'), CX, y, MAX);
+      y += 80;
+      ctx.fillStyle = '#7d7a3f'; ctx.font = `30px ${F.maq}`;
+      textoEsp(ctx, txt('.titulo').toUpperCase(), CX, y, 14);
+      ctx.fillStyle = '#4b5320'; ctx.font = `600 60px ${F.serif}`;
+      partir(ctx, datos.grupo, MAX, 0).forEach(l => { y += 76; ctx.fillText(l, CX, y); });
+      y += 58;
+      ctx.fillStyle = '#6b6a4c'; ctx.font = `40px ${F.serif}`;
+      ctx.fillText(txt('.fecha'), CX, y, MAX);
+      y += 60;
+      if (H) {
+        ctx.save(); ctx.setLineDash([12, 10]); ctx.strokeStyle = 'rgba(125,122,63,.4)'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(X + 80, y); ctx.lineTo(X + CW - 80, y); ctx.stroke(); ctx.restore();
+      }
+      y += 60;
+      // QR en un recuadro blanco.
+      const caja = 480, lado = 420;
+      if (H && qrActual) {
+        ctx.save();
+        ctx.shadowColor = 'rgba(60,58,30,.15)'; ctx.shadowBlur = 30; ctx.shadowOffsetY = 8;
+        ctx.fillStyle = '#fff'; redondeado(ctx, CX - caja / 2, y, caja, caja, 40); ctx.fill();
+        ctx.restore();
+        const n = qrActual.getModuleCount(), celda = Math.floor(lado / n), q = celda * n;
+        const qx = Math.round(CX - q / 2), qy = Math.round(y + (caja - q) / 2);
+        ctx.fillStyle = '#000';
+        for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qrActual.isDark(r, c)) ctx.fillRect(qx + c * celda, qy + r * celda, celda, celda);
+      }
+      y += caja + 90;
+      ctx.fillStyle = '#7d7a3f'; ctx.font = `28px ${F.maq}`;
+      textoEsp(ctx, txt('.lista-titulo').toUpperCase(), CX, y, 11);
+      y += 16;
+      datos.personas.forEach(p => {
+        y += 64;
+        ctx.font = `38px ${F.maq}`;
+        const nom = '✓  ' + p.nombre;
+        const wNom = ctx.measureText(nom).width;
+        ctx.font = `32px ${F.serif}`;
+        const extra = p.menor ? '  (menor)' : '';
+        const wExtra = extra ? ctx.measureText(extra).width : 0;
+        const x0 = CX - (wNom + wExtra) / 2;
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#3f3e28'; ctx.font = `38px ${F.maq}`; ctx.fillText(nom, x0, y);
+        if (extra) { ctx.fillStyle = '#7d7a3f'; ctx.font = `32px ${F.serif}`; ctx.fillText(extra, x0 + wNom, y); }
+        ctx.textAlign = 'center';
+      });
+      y += 40;
+      ctx.fillStyle = '#7d7a3f'; ctx.font = `24px ${F.maq}`;
+      // Cada oración en su renglón (y partida solo si no entra).
+      txt('.nota').toUpperCase().split(/(?<=[.!?])\s+|\n/).forEach(o => partir(ctx, o, MAX, 6).forEach(l => { y += 46; textoEsp(ctx, l, CX, y, 6); }));
+      return y + 90 + X;
+    }
+
+    const medida = document.createElement('canvas').getContext('2d');
+    const H = Math.ceil(dibujar(medida, 0));
+    const canvas = document.createElement('canvas');
+    canvas.width = W; canvas.height = H;
+    dibujar(canvas.getContext('2d'), H);
+    return new Promise((ok, mal) => canvas.toBlob(b => b ? ok(b) : mal(new Error('Sin imagen')), 'image/png'));
   }
 
   async function cargar() {

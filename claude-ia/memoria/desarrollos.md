@@ -409,7 +409,8 @@ Varias imágenes provistas por el usuario venían con fondos que no eran transpa
 
 ## Pase al confirmar (2026-12-10) — publicado
 - `confirmarInvitado` devuelve `pase` (código del grupo) solo si en esa confirmación se confirmó a alguien nuevo y la persona tiene grupo. Re-confirmar un nombre ya confirmado no lo entrega.
-- La invitación reemplaza el formulario por `#rsvpPase`: `/pase/?c=…&embed=1` en un iframe (alto ajustado con ResizeObserver) + «Abrir mi pase». Textos editables `rsvp.pase_titulo`, `rsvp.pase_texto`, `rsvp.pase_abrir`.
+- La invitación reemplaza el formulario por `#rsvpPase`: `/pase/?c=…&embed=1` en un iframe (alto ajustado con ResizeObserver) + «Abrir mi pase». Textos editables `rsvp.pase_titulo`, `rsvp.pase_texto`, `rsvp.pase_descargar`.
+- «Descargar pase» (reemplazó a «Abrir mi pase»): el pase embebido arma de antemano `window.paseImagen` (PNG 1080 px dibujado en canvas con los textos y el QR); en el celular se comparte con `navigator.share` (Guardar imagen / WhatsApp), en la compu se descarga.
 - Sin grupo → se le crea el pase individual al confirmar (`crearPaseIndividual`, grupo de 1 con su nombre, como «Crear pase» del admin).
 - Embebido (`&embed=1`): diseño de ticket compacto y nunca modo puerta (aunque el celular tenga la clave de la puerta).
 - Worker publicado (versión 87f34d79).

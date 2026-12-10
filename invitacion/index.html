@@ -1063,7 +1063,7 @@
       <div class="section-sub" data-t="rsvp.pase_titulo" data-tl="Después de confirmar: título del pase">¡Listo! Este es tu pase de ingreso</div>
       <p class="rsvp-pase-texto" data-t="rsvp.pase_texto" data-tl="Después de confirmar: texto del pase">Guardalo y mostralo en la entrada. También te lo vamos a mandar por WhatsApp.</p>
       <iframe id="paseFrame" class="rsvp-pase-frame" title="Pase de ingreso"></iframe>
-      <a class="btn" id="paseAbrir" target="_blank" rel="noopener" data-t="rsvp.pase_abrir" data-tl="Después de confirmar: botón para abrir el pase">Abrir mi pase</a>
+      <button class="btn" id="paseDescargar" type="button" onclick="descargarPase()" data-t="rsvp.pase_descargar" data-tl="Después de confirmar: botón para descargar el pase">Descargar pase</button>
     </div>
     <div id="rsvpCerrado" style="display:none;">
       <div class="section-sub" data-t="rsvp.cerrado_titulo" data-tl="Cuando cierra el plazo: título">El plazo para confirmar ya cerró</div>
@@ -1201,6 +1201,10 @@
  "msg.confirmar_reintentar": {
   "l": "Aviso: nombre no encontrado al confirmar",
   "t": "No encontramos tu nombre, reintentá"
+ },
+ "msg.pase_descargar_error": {
+  "l": "Aviso: no se pudo generar la imagen del pase",
+  "t": "Todavía se está armando el pase, probá de nuevo en un momento"
  },
  "msg.error_conexion": {
   "l": "Aviso: error de conexión",
@@ -1749,10 +1753,28 @@
       } catch (err) {}
     };
     frame.src = url + '&embed=1';
-    document.getElementById('paseAbrir').href = url;
     document.getElementById('rsvpAbierto').style.display = 'none';
     document.getElementById('rsvpPase').style.display = 'block';
     document.getElementById('rsvpPase').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  // La imagen la arma el pase (paseImagen, ya lista al cargarse). En el
+  // celular se comparte (Guardar imagen / WhatsApp); en la compu se descarga.
+  async function descargarPase() {
+    let blob = null;
+    try { blob = await document.getElementById('paseFrame').contentWindow.paseImagen; } catch (err) {}
+    if (!blob) { showToast(msg('msg.pase_descargar_error')); return; }
+    const archivo = new File([blob], 'pase-julieta-y-gabriel.png', { type: 'image/png' });
+    const celular = matchMedia('(pointer: coarse)').matches;
+    if (celular && navigator.canShare && navigator.canShare({ files: [archivo] })) {
+      try { await navigator.share({ files: [archivo] }); return; }
+      catch (err) { if (err.name === 'AbortError') return; }
+    }
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = archivo.name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
   }
 
   let songs = JSON.parse(sessionStorage.getItem('misCanciones') || '[]');
