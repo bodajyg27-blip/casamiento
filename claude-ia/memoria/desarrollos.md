@@ -406,3 +406,9 @@ Varias imágenes provistas por el usuario venían con fondos que no eran transpa
 ## Desconfirmar desde el admin (2026-12-04) — publicado
 - Antes era una regla: «una vez confirmado queda fijo». Ahora la ficha del invitado tiene «Desconfirmar» (con aviso). Acción `adminDesconfirmarInvitado {fila, nombre}`: confirmado=0, sin fecha, Pagado NO → AUN NO CONFIRMADO (si pagó se respeta), borra su ingreso. El menú queda guardado. Puede volver a confirmar desde la invitación.
 - Se sacó la ayuda vieja de Capitán («escribe una C en el Sheet»).
+
+## Pase al confirmar (2026-12-10) — worker publicado, sitio sin push
+- `confirmarInvitado` devuelve `pase` (código del grupo) solo si en esa confirmación se confirmó a alguien nuevo y la persona tiene grupo. Re-confirmar un nombre ya confirmado no lo entrega.
+- La invitación reemplaza el formulario por `#rsvpPase`: `/pase/?c=…&embed=1` en un iframe (alto ajustado con ResizeObserver) + «Abrir mi pase». Textos editables `rsvp.pase_titulo`, `rsvp.pase_texto`, `rsvp.pase_abrir`.
+- Sin grupo → mensaje de siempre (el pase individual se crea desde el admin).
+- Worker publicado (versión d51dde4d). Falta el push del sitio (invitacion/ y pase/).

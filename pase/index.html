@@ -57,6 +57,10 @@
   .nota { font-size: 16px; color: #7d7a3f; padding: 0 40px 46px; }
   .mensaje { padding: 10px 40px 46px; font-size: 19px; }
   .oculto { display: none !important; }
+  /* Embebido en la invitación (al confirmar): solo la tarjeta. */
+  body.embed { background: none; padding: 6px 0 24px; min-height: 0; display: block; }
+  body.embed .pase { margin: 0 auto; }
+  body.embed .corte::before, body.embed .corte::after { display: none; }
 
   /* ----- Modo puerta (el que escanea tiene la clave de la puerta) ----- */
   .puerta-barra { background: #4b5320; color: #f6f5e6; font-family: 'Special Elite', monospace; font-size: 13px; letter-spacing: 2px; padding: 8px 12px; display: flex; justify-content: space-between; align-items: center; }
@@ -120,6 +124,7 @@ Julieta &amp; Gabriel</div>
   const params = new URLSearchParams(location.search);
   const codigo = (params.get('c') || '').trim();
   const MODO_EDITOR = params.get('editor') === '1' && window.parent !== window;
+  if (params.get('embed') === '1' && window.parent !== window) document.body.classList.add('embed');
   const CLAVE_PUERTA = 'puerta-clave';
   let clavePuerta = MODO_EDITOR ? '' : (localStorage.getItem(CLAVE_PUERTA) || '');
   let datos = null;

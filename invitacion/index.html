@@ -785,6 +785,9 @@
   .rsvp-nota summary::-webkit-details-marker { display: none; }
   .rsvp-nota input { margin-top: 8px; }
   .rsvp-hecho { font-size: 16px; color: #d6d8ba; margin-top: 4px; }
+  .rsvp-pase-texto { font-size: 16px; margin-bottom: 14px; }
+  .rsvp-pase-frame { display: block; width: 100%; max-width: 400px; height: 620px; margin: 0 auto 16px; border: 0; background: none; }
+  #rsvpPase .btn { display: block; width: 100%; max-width: 400px; margin: 0 auto; text-align: center; }
   .guest-item.por-familia { opacity: .75; }
   .restriction-panel .btn { display: block; width: 100%; text-align: center; }
 
@@ -1054,6 +1057,13 @@
         <div id="personasRsvp"></div>
         <button class="btn" id="confirmBtn" onclick="submitConfirmation()" data-t="rsvp.boton" data-tl="Botón de confirmar">Confirmar asistencia</button>
       </div>
+    </div>
+    <!-- Después de confirmar: el pase de ingreso del grupo (/pase/ embebido). -->
+    <div id="rsvpPase" style="display:none;">
+      <div class="section-sub" data-t="rsvp.pase_titulo" data-tl="Después de confirmar: título del pase">¡Listo! Este es tu pase de ingreso</div>
+      <p class="rsvp-pase-texto" data-t="rsvp.pase_texto" data-tl="Después de confirmar: texto del pase">Guardalo y mostralo en la entrada. También te lo vamos a mandar por WhatsApp.</p>
+      <iframe id="paseFrame" class="rsvp-pase-frame" title="Pase de ingreso"></iframe>
+      <a class="btn" id="paseAbrir" target="_blank" rel="noopener" data-t="rsvp.pase_abrir" data-tl="Después de confirmar: botón para abrir el pase">Abrir mi pase</a>
     </div>
     <div id="rsvpCerrado" style="display:none;">
       <div class="section-sub" data-t="rsvp.cerrado_titulo" data-tl="Cuando cierra el plazo: título">El plazo para confirmar ya cerró</div>
@@ -1708,6 +1718,7 @@
       const data = await res.json();
       if (data.success) {
         showToast(msg('msg.confirmado_aviso'));
+        if (data.pase) { mostrarPase(data.pase); return; }
         const g = guestList.find(g => g.nombre === selectedGuestName);
         if (g) g.confirmado = true;
         yo.confirmado = true;
@@ -1722,6 +1733,26 @@
       pintarPersonasRsvp();
       showToast(msg('msg.error_conexion'));
     }
+  }
+
+  // En lugar del formulario, el pase del grupo con el QR para entrar.
+  function mostrarPase(codigo) {
+    const url = '../pase/?c=' + encodeURIComponent(codigo);
+    const frame = document.getElementById('paseFrame');
+    // El alto del iframe sigue al del pase (misma web: se puede medir).
+    frame.onload = () => {
+      try {
+        const doc = frame.contentDocument;
+        const ajustar = () => { frame.style.height = doc.documentElement.scrollHeight + 'px'; };
+        new ResizeObserver(ajustar).observe(doc.body);
+        ajustar();
+      } catch (err) {}
+    };
+    frame.src = url + '&embed=1';
+    document.getElementById('paseAbrir').href = url;
+    document.getElementById('rsvpAbierto').style.display = 'none';
+    document.getElementById('rsvpPase').style.display = 'block';
+    document.getElementById('rsvpPase').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
   let songs = JSON.parse(sessionStorage.getItem('misCanciones') || '[]');

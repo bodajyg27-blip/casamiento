@@ -194,7 +194,7 @@ const menuDe = v => Array.isArray(v) ? v.map(String).join(', ').slice(0, 300) : 
 async function confirmarInvitado(env, params) {
   const nombre = normalizarTexto(params.nombre);
   if (!nombre) return { success: false };
-  const quien = await env.DB.prepare('SELECT id, grupo_id, menor FROM invitados WHERE nombre_norm = ?').bind(nombre).first();
+  const quien = await env.DB.prepare('SELECT id, grupo_id, menor, confirmado FROM invitados WHERE nombre_norm = ?').bind(nombre).first();
   if (!quien) return { success: false };
   if (quien.menor === 1 && quien.grupo_id != null) {
     const mayores = await env.DB.prepare('SELECT COUNT(*) AS n FROM invitados WHERE grupo_id = ? AND menor = 0').bind(quien.grupo_id).first();
@@ -226,7 +226,15 @@ async function confirmarInvitado(env, params) {
     ).bind(ahora, f.menu, f.detalle, PAGO_POR_DEFECTO, f.norm, quien.grupo_id)));
     familia = res.reduce((t, x) => t + x.meta.changes, 0);
   }
-  return { success: r.meta.changes > 0, familia, menores: familia };
+  // El pase del grupo, para mostrarlo apenas confirma. Solo si esta vez se
+  // confirmó a alguien nuevo: volver a «confirmar» un nombre ya confirmado
+  // no entrega el pase (si no, cualquiera que sepa un nombre lo obtendría).
+  let pase = null;
+  if (r.meta.changes > 0 && quien.grupo_id != null && (quien.confirmado !== 1 || familia > 0)) {
+    const g = await env.DB.prepare('SELECT codigo FROM grupos WHERE id = ?').bind(quien.grupo_id).first();
+    if (g) pase = g.codigo;
+  }
+  return { success: r.meta.changes > 0, familia, menores: familia, pase };
 }
 
 // El resto del grupo de un mayor (para confirmar por ellos). Un menor no
