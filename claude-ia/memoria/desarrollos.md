@@ -415,3 +415,6 @@ Varias imágenes provistas por el usuario venían con fondos que no eran transpa
 - Sin grupo → se le crea el pase individual al confirmar (`crearPaseIndividual`, grupo de 1 con su nombre, como «Crear pase» del admin).
 - Embebido (`&embed=1`): diseño de ticket compacto y nunca modo puerta (aunque el celular tenga la clave de la puerta).
 - Worker publicado (versión 87f34d79).
+
+## Pase sin modo puerta (2026-12-10)
+- `/pase/` es lo que recibe el invitado: solo muestra el QR y los confirmados. Se quitó el modo puerta (barra, «Ingresa», «Marcar ingreso de todos») aunque el celular tenga la clave de la puerta. Los ingresos se marcan solo en `/puerta/` (lector de QR propio o buscador). `puertaPase` del worker lo sigue usando `/puerta/`.

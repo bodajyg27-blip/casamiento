@@ -112,8 +112,9 @@
 <script src="jsQR.js"></script>
 <script>
   // Rol «puerta»: entra con su propia clave (no la del panel). Sirve para
-  // ver los pases y marcar quién ingresó. La clave queda en este navegador
-  // para que el pase (/pase/?c=...) muestre los botones al escanear el QR.
+  // marcar quién ingresó, escaneando el QR del pase acá mismo o buscando por
+  // nombre. La clave queda en este navegador. El pase (/pase/?c=...) no marca
+  // ingresos: solo muestra.
   const API = 'https://boda-media.bodajyg.workers.dev/api';
   const CLAVE_PUERTA = 'puerta-clave';
   const $ = s => document.querySelector(s);
